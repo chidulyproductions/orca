@@ -2,5 +2,8 @@
 
 Every change to an Orca-owned file is listed here. After merging upstream, conflicts should only appear in these files.
 
-| File | Why | What changed |
-| ---- | --- | ------------ |
+| File                                        | Why                               | What changed                                                                                    |
+| ------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| src/renderer/src/App.tsx                    | Open into the simple window       | `<AppWorkspaceShell>` wrapped in `<SimpleShellGate advanced={…}>`, plus 1 import                |
+| src/main/menu/register-app-menu.ts          | View → Advanced (Orca) toggle     | One menu item + separator before `appearanceSubmenu`; dispatches `simple-shell:toggle-advanced` |
+| config/localization-coverage-allowlist.json | Simple shell copy is English-only | 2 file-level entries appended at the end (SimpleRoster.tsx, SimpleShell.tsx)                    |

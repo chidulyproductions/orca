@@ -452,5 +452,13 @@
   {
     "filePath": "src/shared/bots/bot-item-ask-advice.ts",
     "reason": "Agent mail for item asks."
+  },
+  {
+    "filePath": "src/renderer/src/simple/SimpleRoster.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
+    "filePath": "src/renderer/src/simple/SimpleShell.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   }
 ]

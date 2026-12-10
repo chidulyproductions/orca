@@ -18,6 +18,7 @@ import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
+import { SimpleShellGate } from './simple/SimpleShellGate'
 import { WindowControls } from './app-shell/chrome/WindowControls'
 import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
@@ -145,7 +146,11 @@ function App(): React.JSX.Element {
                   <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
                 )}
                 <SpaceWindowStatePublisher />
-                <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                <SimpleShellGate
+                  advanced={
+                    <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+                  }
+                />
                 <AppRootSurfaces
                   floatingWorkspace={floatingWorkspace}
                   onboardingGate={onboardingGate}

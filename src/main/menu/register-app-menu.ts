@@ -274,6 +274,15 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       { type: 'separator' },
       labeledAppMenuRole('togglefullscreen', 'menu.toggleFullScreen', 'Toggle Full Screen'),
       { type: 'separator' },
+      {
+        label: 'Advanced (Orca)',
+        // Fork-only: flips the simple shell without adding a preload channel.
+        click: () =>
+          void BrowserWindow.getFocusedWindow()?.webContents.executeJavaScript(
+            "window.dispatchEvent(new Event('simple-shell:toggle-advanced'))"
+          )
+      },
+      { type: 'separator' },
       appearanceSubmenu
     ]
   }
