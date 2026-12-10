@@ -23,6 +23,11 @@ describe('parseSimplePrefs', () => {
       advanced: true
     })
   })
+
+  it('removes duplicates, and a key both pinned and hidden stays pinned only', () => {
+    const raw = JSON.stringify({ version: 1, pinned: ['a', 'a'], hidden: ['a', 'b', 'b'] })
+    expect(parseSimplePrefs(raw)).toMatchObject({ pinned: ['a'], hidden: ['b'] })
+  })
 })
 
 describe('toggles', () => {

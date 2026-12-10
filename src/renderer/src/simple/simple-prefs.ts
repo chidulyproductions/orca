@@ -4,7 +4,7 @@ export const PREFS_KEY = 'simple-shell:prefs:v1'
 export const DEFAULT_PREFS: SimplePrefs = { version: 1, pinned: [], hidden: [], advanced: false }
 
 const strings = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : []
 
 const field = (v: object, key: string): unknown => (key in v ? Reflect.get(v, key) : undefined)
 
@@ -17,10 +17,12 @@ export function parseSimplePrefs(raw: string | null): SimplePrefs {
     if (typeof v !== 'object' || v === null || field(v, 'version') !== 1) {
       return DEFAULT_PREFS
     }
+    const pinned = strings(field(v, 'pinned'))
     return {
       version: 1,
-      pinned: strings(field(v, 'pinned')),
-      hidden: strings(field(v, 'hidden')),
+      pinned,
+      // The toggles keep the lists disjoint; hand-edited or older data may not, and pinned wins.
+      hidden: strings(field(v, 'hidden')).filter((k) => !pinned.includes(k)),
       advanced: field(v, 'advanced') === true
     }
   } catch {
