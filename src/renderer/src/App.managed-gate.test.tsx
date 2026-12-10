@@ -87,6 +87,11 @@ vi.mock('./app-shell/AppWorkspaceShell', () => ({
     return null
   }
 }))
+// Fork (simple shell): App wraps the workspace shell in SimpleShellGate, which shows the simple
+// window by default. Pass the advanced shell straight through so this test still checks Orca's tree.
+vi.mock('./simple/SimpleShellGate', () => ({
+  SimpleShellGate: ({ advanced }: { advanced: React.ReactNode }) => <>{advanced}</>
+}))
 vi.mock('./app-shell/chrome/WindowControls', () => ({
   WindowControls: () => null
 }))
