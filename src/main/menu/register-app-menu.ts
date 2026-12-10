@@ -277,10 +277,14 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       {
         label: 'Advanced (Orca)',
         // Fork-only: flips the simple shell without adding a preload channel.
-        click: () =>
-          void BrowserWindow.getFocusedWindow()?.webContents.executeJavaScript(
-            "window.dispatchEvent(new Event('simple-shell:toggle-advanced'))"
-          )
+        click: (_menuItem, window) => {
+          // Same narrowing as Reload: the clicked window when it is a BrowserWindow, else focus.
+          const target = window instanceof BrowserWindow ? window : BrowserWindow.getFocusedWindow()
+          // Why caught: a window mid-reload or closing rejects; the next click simply retries.
+          void target?.webContents
+            .executeJavaScript("window.dispatchEvent(new Event('simple-shell:toggle-advanced'))")
+            .catch(() => {})
+        }
       },
       { type: 'separator' },
       appearanceSubmenu
