@@ -1,7 +1,5 @@
-import type {
-  NativeChatMessage,
-  NativeChatSessionStatus
-} from '../../../../shared/native-chat/native-chat-types'
+import { agentJournalItemSubagentId } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 
 export type SimpleChatItem =
   | { kind: 'from-me'; id: string; text: string }
@@ -16,14 +14,21 @@ function words(m: NativeChatMessage): string {
     .join('\n\n')
 }
 
-/** "Just the answer": my messages and the bot's words; tools, reasoning and system rows never show. */
+/** "Just the answer": my messages and the bot's words; tools, reasoning and system rows never show.
+ *  `working` / `stuck` are computed by the caller (the structured session's `isWorking` is not the
+ *  same as its `status`, whose 'error' only means the history read failed). */
 export function simplifyChat(
   messages: readonly NativeChatMessage[],
-  status: NativeChatSessionStatus
+  state: { working: boolean; stuck: boolean }
 ): SimpleChatItem[] {
   const items: SimpleChatItem[] = []
   for (const m of messages) {
-    if (m.role === 'user' && !m.command && !m.from && !m.sentAs) {
+    // Sub-agent rows share the session timeline; only the bot's own thread belongs here.
+    if (agentJournalItemSubagentId(m) !== null) {
+      continue
+    }
+    // command: slash commands; from: agent-to-agent mail; asker: relayed from Slack/Discord etc.
+    if (m.role === 'user' && !m.command && !m.from && !m.asker && !m.sentAs) {
       const t = words(m)
       if (t) {
         items.push({ kind: 'from-me', id: m.id, text: t })
@@ -41,10 +46,10 @@ export function simplifyChat(
       }
     }
   }
-  if (status === 'working') {
+  if (state.working) {
     items.push({ kind: 'working' })
   }
-  if (status === 'error') {
+  if (state.stuck) {
     items.push({ kind: 'stuck' })
   }
   return items
