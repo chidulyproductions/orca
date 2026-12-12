@@ -82,4 +82,38 @@ describe('simplifyChat', () => {
   it('drops bot messages that have no words', () => {
     expect(simplifyChat([msg('assistant', [junk({ type: 'tool-call' })])], idle)).toEqual([])
   })
+
+  it('turns a status line that carries an Orca bot card into a needs-you item', () => {
+    const cardLine = {
+      ...text('Connect Google?'),
+      connectorOffer: { botId: 'b', source: 'github' as const }
+    }
+    const reply = msg('assistant', [text('Sure.'), cardLine])
+    const items = simplifyChat(
+      [reply],
+      idle,
+      // Injected reader: the real one needs fully-formed card payloads.
+      (block) => (block === cardLine ? [junk({ kind: 'connectorOffer' })] : [])
+    )
+    expect(items).toEqual([
+      { kind: 'from-bot', id: reply.id, text: 'Sure.' },
+      {
+        kind: 'needs-you',
+        id: `${reply.id}:1`,
+        text: "This bot needs something the simple window can't show yet."
+      }
+    ])
+  })
+
+  it('keeps card lines out of the bot words and sub-agent cards out of the chat', () => {
+    const cardLine = {
+      ...text('Offer text'),
+      connectorOffer: { botId: 'b', source: 'github' as const }
+    }
+    const reader = (block: unknown): unknown[] => (block === cardLine ? [{}] : [])
+    expect(simplifyChat([msg('assistant', [cardLine], { agentId: 'x' })], idle, reader)).toEqual([])
+    expect(simplifyChat([msg('assistant', [cardLine])], idle, reader).map((i) => i.kind)).toEqual([
+      'needs-you'
+    ])
+  })
 })
