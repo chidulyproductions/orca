@@ -9,6 +9,8 @@ export function SimpleCrashGuard({ children, onOpenAdvanced }: Props): React.JSX
     <RecoverableRenderErrorBoundary
       boundaryId="simple-shell"
       surface="page"
+      // WHY: Orca's "Send report" dialog would open over this screen and block its buttons; the crash is still logged to the console.
+      reportAsCrash={false}
       fallback={({ reset }) => (
         <main className="flex flex-1 flex-col items-center justify-center gap-4" data-simple-crash>
           <div className="text-[17px] font-medium">Something went wrong in the bot window.</div>
