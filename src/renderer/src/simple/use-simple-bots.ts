@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
-import { useBots } from '@/lib/bot-catalog'
-import { botRefKey } from '@/lib/bot-hosts'
+import { botRefKey, useBots } from './orca'
 import type { RosterInput } from './roster'
 
 /** Orca's own bot store (pushed updates, no polling), shaped for the roster. */

@@ -1,5 +1,4 @@
-import { agentJournalItemSubagentId } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import { agentJournalItemSubagentId, type NativeChatMessage } from '../orca'
 
 export type SimpleChatItem =
   | { kind: 'from-me'; id: string; text: string }

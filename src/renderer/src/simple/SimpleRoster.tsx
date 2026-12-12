@@ -1,12 +1,6 @@
 import { BotIcon } from './BotIcon'
 import type { RosterBot } from './roster'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger
-} from '@/components/ui/context-menu'
-import { cn } from '@/lib/class-names'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, cn } from './orca'
 
 type Props = {
   pinned: RosterBot[]
