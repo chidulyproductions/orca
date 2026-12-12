@@ -10,12 +10,12 @@ const bot = (key: string, extra: Partial<RosterInput> = {}): RosterInput => ({
 })
 
 describe('arrangeRoster', () => {
-  it('orders by sidebarOrder, then creation time, and colours by position', () => {
+  it('uses Orca’s sidebar order (new bots on top, newest first; dragged bots after) and colours by position', () => {
     const r = arrangeRoster(
       [bot('c', { createdAt: 3 }), bot('a', { sidebarOrder: 0 }), bot('b', { createdAt: 1 })],
       DEFAULT_PREFS
     )
-    expect(r.main.map((b) => b.key)).toEqual(['a', 'b', 'c'])
+    expect(r.main.map((b) => b.key)).toEqual(['c', 'b', 'a'])
     expect(r.main.map((b) => b.color)).toEqual(['#ef4444', '#f97316', '#eab308'])
   })
 

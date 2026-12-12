@@ -1,3 +1,4 @@
+import { sortBotsBySidebarOrder } from './orca'
 import { displayColor } from './rainbow'
 import type { SimplePrefs } from './simple-prefs'
 
@@ -9,16 +10,11 @@ export type RosterInput = {
   createdAt: number
 }
 export type RosterBot = { key: string; name: string; color: string }
+export type Roster = { pinned: RosterBot[]; main: RosterBot[]; hidden: RosterBot[] }
 
-export function arrangeRoster(
-  bots: readonly RosterInput[],
-  prefs: SimplePrefs
-): { pinned: RosterBot[]; main: RosterBot[]; hidden: RosterBot[] } {
-  const ordered = [...bots].sort(
-    (x, y) =>
-      (x.sidebarOrder ?? Number.MAX_SAFE_INTEGER) - (y.sidebarOrder ?? Number.MAX_SAFE_INTEGER) ||
-      x.createdAt - y.createdAt
-  )
+export function arrangeRoster(bots: readonly RosterInput[], prefs: SimplePrefs): Roster {
+  // Orca's own sidebar order, so the simple list and Advanced agree.
+  const ordered = sortBotsBySidebarOrder(bots)
   // Colour by overall position so a bot keeps its colour when pinned or hidden.
   const byKey = new Map(
     ordered.map((b, i) => [
@@ -27,9 +23,11 @@ export function arrangeRoster(
     ])
   )
   const pinned = prefs.pinned.flatMap((k) => byKey.get(k) ?? [])
-  const hidden = ordered.filter((b) => prefs.hidden.includes(b.key)).map((b) => byKey.get(b.key)!)
-  const main = ordered
-    .filter((b) => !prefs.pinned.includes(b.key) && !prefs.hidden.includes(b.key))
-    .map((b) => byKey.get(b.key)!)
+  const hidden = ordered.flatMap((b) =>
+    prefs.hidden.includes(b.key) ? (byKey.get(b.key) ?? []) : []
+  )
+  const main = ordered.flatMap((b) =>
+    prefs.pinned.includes(b.key) || prefs.hidden.includes(b.key) ? [] : (byKey.get(b.key) ?? [])
+  )
   return { pinned, main, hidden }
 }

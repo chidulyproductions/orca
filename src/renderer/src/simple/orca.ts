@@ -12,3 +12,5 @@ export {
 export { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 export { agentJournalItemSubagentId } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 export type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+export type { StructuredPromptItem } from '../../../shared/agent-session/view/structured-agent-session-message-projection'
+export { sortBotsBySidebarOrder } from '../../../shared/bots/bot-homes'
