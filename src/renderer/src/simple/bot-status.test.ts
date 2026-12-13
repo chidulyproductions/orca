@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+import { summaryPreview, summaryStuck } from './bot-status'
+
+describe('summaryStuck', () => {
+  it('is false with no summary or a clean one', () => {
+    expect(summaryStuck(undefined)).toBe(false)
+    expect(summaryStuck({ turnOutcome: 'success' })).toBe(false)
+    expect(summaryStuck({})).toBe(false)
+  })
+  it('is true when the last turn failed', () => {
+    expect(summaryStuck({ turnOutcome: 'failure' })).toBe(true)
+  })
+  it('is true when a free brain hit its limit', () => {
+    expect(summaryStuck({ usageLimitContinue: {} })).toBe(true)
+  })
+  it('ignores cancelled turns, which are Chi pressing stop', () => {
+    expect(summaryStuck({ turnOutcome: 'cancellation' })).toBe(false)
+  })
+})
+
+describe('summaryPreview', () => {
+  it('prefers the bot reply', () => {
+    expect(summaryPreview({ lastAssistantMessage: 'All done.', latestPrompt: 'do it' })).toBe(
+      'All done.'
+    )
+  })
+  it('falls back to "You: <prompt>" when there is no reply yet', () => {
+    expect(summaryPreview({ latestPrompt: 'do it' })).toBe('You: do it')
+    expect(summaryPreview({ lastAssistantMessage: '  ', latestPrompt: 'do it' })).toBe('You: do it')
+  })
+  it('collapses whitespace to one line', () => {
+    expect(summaryPreview({ lastAssistantMessage: 'a\n\nb   c' })).toBe('a b c')
+  })
+  it('is null with nothing to show', () => {
+    expect(summaryPreview(undefined)).toBeNull()
+    expect(summaryPreview({ latestPrompt: '' })).toBeNull()
+  })
+})

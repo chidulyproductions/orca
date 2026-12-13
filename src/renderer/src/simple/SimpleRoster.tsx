@@ -1,8 +1,18 @@
 import { BotIcon } from './BotIcon'
 import type { RosterBot } from './roster'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, cn } from './orca'
+import { useBotStatus } from './use-bot-status'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+  botRefKey,
+  cn,
+  type Bot
+} from './orca'
 
 type Props = {
+  bots: readonly Bot[]
   pinned: RosterBot[]
   main: RosterBot[]
   hidden: RosterBot[]
@@ -14,7 +24,28 @@ type Props = {
   onToggleHide: (key: string) => void
 }
 
+function Face({ bot, color, size }: { bot: Bot | undefined; color: string; size: number }) {
+  return bot ? (
+    <LiveFace bot={bot} color={color} size={size} />
+  ) : (
+    <BotIcon color={color} size={size} />
+  )
+}
+
+function LiveFace({ bot, color, size }: { bot: Bot; color: string; size: number }) {
+  const { dot } = useBotStatus(bot)
+  return <BotIcon color={color} size={size} dot={dot} />
+}
+
+function Preview({ bot }: { bot: Bot }) {
+  const { preview } = useBotStatus(bot)
+  return preview ? (
+    <span className="block truncate text-xs text-muted-foreground">{preview}</span>
+  ) : null
+}
+
 export function SimpleRoster(p: Props): React.JSX.Element {
+  const orca = (key: string) => p.bots.find((b) => botRefKey(b) === key)
   const menu = (b: RosterBot, child: React.ReactNode) => (
     <ContextMenu key={b.key}>
       <ContextMenuTrigger asChild>{child}</ContextMenuTrigger>
@@ -28,8 +59,9 @@ export function SimpleRoster(p: Props): React.JSX.Element {
       </ContextMenuContent>
     </ContextMenu>
   )
-  const row = (b: RosterBot) =>
-    menu(
+  const row = (b: RosterBot) => {
+    const ob = orca(b.key)
+    return menu(
       b,
       <button
         type="button"
@@ -39,10 +71,14 @@ export function SimpleRoster(p: Props): React.JSX.Element {
           p.selectedKey === b.key ? 'bg-accent' : 'hover:bg-accent/60'
         )}
       >
-        <BotIcon color={b.color} size={36} />
-        <span className="truncate text-[15px] font-medium">{b.name}</span>
+        <Face bot={ob} color={b.color} size={36} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-medium">{b.name}</span>
+          {ob && <Preview bot={ob} />}
+        </span>
       </button>
     )
+  }
   return (
     <nav className="bot-sidebar-scrollbar flex h-full flex-col gap-1 overflow-y-auto px-3 pb-3">
       {p.pinned.length > 0 && (
@@ -58,7 +94,7 @@ export function SimpleRoster(p: Props): React.JSX.Element {
                   p.selectedKey === b.key ? 'bg-accent' : 'hover:bg-accent/60'
                 )}
               >
-                <BotIcon color={b.color} size={64} />
+                <Face bot={orca(b.key)} color={b.color} size={64} />
                 <span className="w-full truncate text-center">{b.name}</span>
               </button>
             )

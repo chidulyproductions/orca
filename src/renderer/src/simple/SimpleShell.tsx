@@ -26,6 +26,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
         <div className="h-[var(--app-header-height,36px)] shrink-0 [-webkit-app-region:drag]" />
         <SimpleRoster
           {...roster}
+          bots={bots}
           selectedKey={selected ? selectedKey : null}
           onSelect={setSelectedKey}
           isPinned={(k) => prefs.pinned.includes(k)}

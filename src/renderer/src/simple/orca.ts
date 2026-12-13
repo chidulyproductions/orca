@@ -22,3 +22,6 @@ export { useStructuredAgentSession } from '@/components/native-chat/session/stru
 export { openBotChat } from '@/lib/bot-home-open'
 export { botTarget } from '@/lib/bot-hosts'
 export { BotItemMarkdown } from '@/components/bots/items/BotItemMarkdown'
+export { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
+export { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+export type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
