@@ -1,31 +1,85 @@
-import { useMemo, useState } from 'react'
-import { botRefKey, useBots } from './orca'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  botRefKey,
+  readBotHostListFailed,
+  refreshBots,
+  useBots,
+  useHasBot
+} from './orca'
+import { BotIcon } from './BotIcon'
 import { SimpleChat } from './chat/SimpleChat'
 import { SimpleRoster } from './SimpleRoster'
+import { makeBot } from './create-bot'
+import { reportSimpleError } from './report-error'
 import { arrangeRoster } from './roster'
+import { filterRoster, nextBotName } from './roster-tools'
 import { toggleHidden, togglePinned } from './simple-prefs'
+import { useSaveShownColours } from './use-save-shown-colours'
 import { useSimpleBots } from './use-simple-bots'
 import type { SimplePrefs } from './simple-prefs'
 
 type Props = { prefs: SimplePrefs; updatePrefs: (fn: (p: SimplePrefs) => SimplePrefs) => void }
+
+// Constants, not inline JSX text: the apostrophe trips react/no-unescaped-entities.
+const COULDNT_LOAD = "Couldn't load your bots."
 
 export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   const bots = useBots()
   const inputs = useSimpleBots()
   const roster = useMemo(() => arrangeRoster(inputs, prefs), [inputs, prefs])
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   // The full Orca bot; when it's deleted this finds nothing and the pane falls back to the prompt.
   const selected = bots.find((b) => botRefKey(b) === selectedKey) ?? null
-  const color =
-    [...roster.pinned, ...roster.main, ...roster.hidden].find((b) => b.key === selectedKey)
-      ?.color ?? '#3b82f6'
+  const shown = useMemo(() => [...roster.pinned, ...roster.main, ...roster.hidden], [roster])
+  const color = shown.find((b) => b.key === selectedKey)?.color ?? '#3b82f6'
+  const refOf = useCallback((key: string) => bots.find((b) => botRefKey(b) === key) ?? null, [bots])
+  useSaveShownColours(inputs, shown, refOf)
+  const visible = useMemo(() => filterRoster(roster, query), [roster, query])
+  // One create at a time: a double-click must not make two bots.
+  const adding = useRef(false)
+  const add = async (name: string, pin: boolean): Promise<void> => {
+    if (adding.current) {
+      return
+    }
+    adding.current = true
+    try {
+      const bot = await makeBot(
+        name,
+        shown.map((b) => b.color)
+      )
+      const key = botRefKey(bot)
+      if (pin) {
+        updatePrefs((p) => (p.pinned.includes(key) ? p : togglePinned(p, key)))
+      }
+      setQuery('')
+      setSelectedKey(key)
+    } catch (error) {
+      reportSimpleError('make the bot')(error)
+    } finally {
+      adding.current = false
+    }
+  }
+  const onAdd = (): void => {
+    void add(
+      nextBotName(
+        'New Bot',
+        bots.map((b) => b.name)
+      ),
+      false
+    )
+  }
+  // Orca's own answer: null until every host has listed, false when listed with no bots.
+  const hasBot = useHasBot(true)
+  const listFailed = readBotHostListFailed(LOCAL_EXECUTION_HOST_ID)
   return (
     <div className="flex h-full w-full" data-simple-shell>
       <aside className="flex w-[300px] shrink-0 flex-col border-r bg-sidebar">
         {/* macOS traffic lights sit in this strip (--window-controls-height is 0 there); it also drags the window. */}
         <div className="h-[var(--app-header-height,36px)] shrink-0 [-webkit-app-region:drag]" />
         <SimpleRoster
-          {...roster}
+          {...visible}
           bots={bots}
           selectedKey={selected ? selectedKey : null}
           onSelect={setSelectedKey}
@@ -33,10 +87,37 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           isHidden={(k) => prefs.hidden.includes(k)}
           onTogglePin={(k) => updatePrefs((p) => togglePinned(p, k))}
           onToggleHide={(k) => updatePrefs((p) => toggleHidden(p, k))}
+          query={query}
+          onQuery={setQuery}
+          onAdd={onAdd}
         />
       </aside>
       {selected ? (
         <SimpleChat key={selectedKey} bot={selected} color={color} onOpenCard={() => {}} />
+      ) : listFailed ? (
+        <main className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
+          {COULDNT_LOAD}
+          <button
+            type="button"
+            onClick={() => void refreshBots().catch(reportSimpleError('load your bots'))}
+            className="rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent"
+          >
+            Try again
+          </button>
+        </main>
+      ) : hasBot === false ? (
+        <main className="flex flex-1 flex-col items-center justify-center gap-4">
+          <BotIcon color="#ef4444" size={96} />
+          <button
+            type="button"
+            onClick={() => void add('Chief of Staff', true)}
+            className="rounded-full bg-primary px-6 py-3 text-[16px] font-semibold text-primary-foreground"
+          >
+            Meet your Chief of Staff
+          </button>
+        </main>
+      ) : hasBot === null ? (
+        <main className="flex-1" />
       ) : (
         <main className="flex flex-1 items-center justify-center text-muted-foreground">
           Pick a bot to start chatting.

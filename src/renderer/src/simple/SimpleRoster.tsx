@@ -22,6 +22,9 @@ type Props = {
   isHidden: (key: string) => boolean
   onTogglePin: (key: string) => void
   onToggleHide: (key: string) => void
+  query: string
+  onQuery: (q: string) => void
+  onAdd: () => void
 }
 
 function Face({ bot, color, size }: { bot: Bot | undefined; color: string; size: number }) {
@@ -81,6 +84,22 @@ export function SimpleRoster(p: Props): React.JSX.Element {
   }
   return (
     <nav className="bot-sidebar-scrollbar flex h-full flex-col gap-1 overflow-y-auto px-3 pb-3">
+      <div className="sticky top-0 z-10 flex items-center gap-2 bg-sidebar pb-2">
+        <input
+          value={p.query}
+          onChange={(e) => p.onQuery(e.target.value)}
+          placeholder="Search"
+          className="h-9 min-w-0 flex-1 rounded-full border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+        />
+        <button
+          type="button"
+          onClick={p.onAdd}
+          aria-label="New bot"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-xl leading-none text-primary-foreground"
+        >
+          +
+        </button>
+      </div>
       {p.pinned.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">
           {p.pinned.map((b) =>
