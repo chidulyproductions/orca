@@ -19,6 +19,7 @@ import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
 import { SimpleShellGate } from './simple/SimpleShellGate'
+import { useSimpleWindowShown } from './simple/simple-prefs-store'
 import { WindowControls } from './app-shell/chrome/WindowControls'
 import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
@@ -69,6 +70,7 @@ function AppGlobalKeybindings({
 }
 
 function App(): React.JSX.Element {
+  const simpleShown = useSimpleWindowShown()
   const layout = useAppChromeLayout()
   const tilingWindowMode = useAppStore(
     (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
@@ -179,7 +181,10 @@ function App(): React.JSX.Element {
           <PinnedTabCloseDialog />
           <RunningTerminalCloseDialog />
           {/* Mount last: key owners run in registration order, and the global handler must follow them. */}
-          <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
+          {/* Simple window: Orca's workspace shortcuts would act on screens Chi can't see. */}
+          {!simpleShown && (
+            <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
+          )}
         </>
       )}
       {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}

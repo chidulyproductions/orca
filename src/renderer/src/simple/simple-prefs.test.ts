@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PREFS,
+  applyPrefsUpdate,
   parseSimplePrefs,
   toggleAdvanced,
   toggleHidden,
@@ -42,5 +43,20 @@ describe('toggles', () => {
   it('toggling twice restores the original', () => {
     expect(togglePinned(togglePinned(DEFAULT_PREFS, 'a'), 'a')).toEqual(DEFAULT_PREFS)
     expect(toggleAdvanced(toggleAdvanced(DEFAULT_PREFS))).toEqual(DEFAULT_PREFS)
+  })
+})
+
+describe('applyPrefsUpdate', () => {
+  it("applies the update to the saved value, so another window's change is kept", () => {
+    // Window A saved a pin after this window loaded; this window then hides a different bot.
+    const savedByOtherWindow = JSON.stringify({ ...DEFAULT_PREFS, pinned: ['a'] })
+    const next = applyPrefsUpdate(savedByOtherWindow, (p) => toggleHidden(p, 'b'))
+    expect(next.pinned).toEqual(['a'])
+    expect(next.hidden).toEqual(['b'])
+  })
+
+  it('starts from the defaults when nothing is saved or the saved value is corrupt', () => {
+    expect(applyPrefsUpdate(null, toggleAdvanced).advanced).toBe(true)
+    expect(applyPrefsUpdate('{nope', (p) => togglePinned(p, 'a')).pinned).toEqual(['a'])
   })
 })

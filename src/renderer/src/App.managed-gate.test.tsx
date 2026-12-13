@@ -92,6 +92,7 @@ vi.mock('./app-shell/AppWorkspaceShell', () => ({
 vi.mock('./simple/SimpleShellGate', () => ({
   SimpleShellGate: ({ advanced }: { advanced: React.ReactNode }) => <>{advanced}</>
 }))
+vi.mock('./simple/simple-prefs-store', () => ({ useSimpleWindowShown: () => false }))
 vi.mock('./app-shell/chrome/WindowControls', () => ({
   WindowControls: () => null
 }))

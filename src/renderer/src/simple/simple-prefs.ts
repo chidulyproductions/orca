@@ -47,3 +47,12 @@ export function toggleHidden(p: SimplePrefs, key: string): SimplePrefs {
 export function toggleAdvanced(p: SimplePrefs): SimplePrefs {
   return { ...p, advanced: !p.advanced }
 }
+
+/** Apply an update to what is saved right now, not to a copy this window loaded earlier,
+ *  so two windows never overwrite each other's pins or hides. */
+export function applyPrefsUpdate(
+  savedRaw: string | null,
+  update: (p: SimplePrefs) => SimplePrefs
+): SimplePrefs {
+  return update(parseSimplePrefs(savedRaw))
+}
