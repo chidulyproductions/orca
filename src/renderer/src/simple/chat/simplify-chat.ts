@@ -43,7 +43,15 @@ export function simplifyChat(
       continue
     }
     // command: slash commands; from: agent-to-agent mail; asker: relayed from Slack/Discord etc.
-    if (m.role === 'user' && !m.command && !m.from && !m.asker && !m.sentAs) {
+    if (
+      m.role === 'user' &&
+      !m.command &&
+      !m.from &&
+      !m.asker &&
+      !m.sentAs &&
+      !m.orcaNotice &&
+      !m.automationRun
+    ) {
       const t = words(m, hasCard)
       if (t) {
         items.push({ kind: 'from-me', id: m.id, text: t })

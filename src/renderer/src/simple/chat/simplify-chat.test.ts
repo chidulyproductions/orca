@@ -116,4 +116,16 @@ describe('simplifyChat', () => {
       'needs-you'
     ])
   })
+
+  it('hides Orca’s own user turns (bot-created note, card answers, automation runs)', () => {
+    const items = simplifyChat(
+      [
+        msg('user', [text('Orca: you were just created.')], { orcaNotice: 'bot-created' }),
+        msg('user', [text('answered a card')], { orcaNotice: 'card-answer' }),
+        msg('user', [text('scheduled run')], { automationRun: junk({}) })
+      ],
+      idle
+    )
+    expect(items).toEqual([])
+  })
 })
