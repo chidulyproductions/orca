@@ -25,6 +25,7 @@ type Props = {
   query: string
   onQuery: (q: string) => void
   onAdd: () => void
+  onRename: (key: string) => void
 }
 
 function Face({ bot, color, size }: { bot: Bot | undefined; color: string; size: number }) {
@@ -59,6 +60,7 @@ export function SimpleRoster(p: Props): React.JSX.Element {
         <ContextMenuItem onSelect={() => p.onToggleHide(b.key)}>
           {p.isHidden(b.key) ? 'Unhide' : 'Hide'}
         </ContextMenuItem>
+        <ContextMenuItem onSelect={() => p.onRename(b.key)}>Rename</ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   )

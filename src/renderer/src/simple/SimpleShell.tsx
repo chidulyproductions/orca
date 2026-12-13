@@ -7,6 +7,7 @@ import {
   useBots,
   useHasBot
 } from './orca'
+import { BotCard } from './BotCard'
 import { BotIcon } from './BotIcon'
 import { SimpleChat } from './chat/SimpleChat'
 import { SimpleRoster } from './SimpleRoster'
@@ -30,6 +31,10 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   const roster = useMemo(() => arrangeRoster(inputs, prefs), [inputs, prefs])
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [card, setCard] = useState<{ open: boolean; focusName: boolean }>({
+    open: false,
+    focusName: false
+  })
   // The full Orca bot; when it's deleted this finds nothing and the pane falls back to the prompt.
   const selected = bots.find((b) => botRefKey(b) === selectedKey) ?? null
   const shown = useMemo(() => [...roster.pinned, ...roster.main, ...roster.hidden], [roster])
@@ -90,10 +95,19 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           query={query}
           onQuery={setQuery}
           onAdd={onAdd}
+          onRename={(k) => {
+            setSelectedKey(k)
+            setCard({ open: true, focusName: true })
+          }}
         />
       </aside>
       {selected ? (
-        <SimpleChat key={selectedKey} bot={selected} color={color} onOpenCard={() => {}} />
+        <SimpleChat
+          key={selectedKey}
+          bot={selected}
+          color={color}
+          onOpenCard={() => setCard({ open: true, focusName: false })}
+        />
       ) : listFailed ? (
         <main className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
           {COULDNT_LOAD}
@@ -122,6 +136,15 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
         <main className="flex flex-1 items-center justify-center text-muted-foreground">
           Pick a bot to start chatting.
         </main>
+      )}
+      {selected && card.open && (
+        <BotCard
+          bot={selected}
+          color={color}
+          open={card.open}
+          focusName={card.focusName}
+          onOpenChange={(open) => setCard({ open, focusName: false })}
+        />
       )}
     </div>
   )
