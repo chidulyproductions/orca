@@ -4,23 +4,11 @@ import {
   botTarget,
   getStructuredAgentSessionStatusFeed,
   useListedBotItemsNeedingOwner,
-  type AgentSessionStatusSummary,
   type Bot
 } from './orca'
 import { botDot, type BotDot } from './status-dot'
 
 const NO_UNSUBSCRIBE = (): void => {}
-
-/** The feed's map is updated in place, so React needs a primitive to compare: the fields the row shows. */
-function summaryKey(s: AgentSessionStatusSummary | undefined): string {
-  return JSON.stringify([
-    s?.status,
-    s?.turnOutcome,
-    s?.usageLimitContinue !== undefined,
-    s?.lastAssistantMessage,
-    s?.latestPrompt
-  ])
-}
 
 /** One live subscription per row, to just this bot's session. */
 export function useBotStatus(bot: Bot): { dot: BotDot; preview: string | null } {
@@ -28,18 +16,20 @@ export function useBotStatus(bot: Bot): { dot: BotDot; preview: string | null } 
   const feed = getStructuredAgentSessionStatusFeed(botTarget(bot))
   const sessionId = bot.chatSessionId
   useEffect(() => feed.activate(), [feed])
-  useSyncExternalStore(
+  // The summary itself is the snapshot: the feed stores a new object on every update, so its
+  // identity is the change signal. Read the value this returns, never the map again: the map
+  // is mutated in place, and a value derived from it would not be recomputed on a change.
+  const summary = useSyncExternalStore(
     useCallback(
       (onChange: () => void) =>
         sessionId ? feed.subscribeSession(sessionId, onChange) : NO_UNSUBSCRIBE,
       [feed, sessionId]
     ),
-    () => summaryKey(sessionId ? feed.getSnapshot().get(sessionId) : undefined)
+    () => (sessionId ? feed.getSnapshot().get(sessionId) : undefined)
   )
   const needsYou = useListedBotItemsNeedingOwner(bot)
-  const s = sessionId ? feed.getSnapshot().get(sessionId) : undefined
   return {
-    dot: botDot({ status: s?.status, stuck: summaryStuck(s), needsYou }),
-    preview: summaryPreview(s)
+    dot: botDot({ status: summary?.status, stuck: summaryStuck(summary), needsYou }),
+    preview: summaryPreview(summary)
   }
 }
