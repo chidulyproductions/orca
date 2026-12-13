@@ -79,9 +79,11 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
         onOpenChange(next)
       }}
     >
-      <DialogContent className="max-w-[420px] rounded-3xl">
-        <DialogHeader className="flex-row items-center gap-3">
-          <BotIcon color={color} size={48} />
+      <DialogContent className="max-w-[420px]">
+        <DialogHeader className="flex-row items-center">
+          <span className="mr-3 flex">
+            <BotIcon color={color} size={48} />
+          </span>
           <DialogTitle className="sr-only">{bot.name}</DialogTitle>
           <DialogDescription className="sr-only">
             Name, colour, brain and folder for this bot.
