@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   ImeInput,
@@ -34,8 +35,10 @@ type Props = {
 export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): React.JSX.Element {
   const [name, setName] = useState(bot.name)
   const nameRef = useRef<HTMLInputElement>(null)
+  const sentName = useRef<string | null>(null)
   const projects = useBotHostProjects(bot.hostId)
   useEffect(() => {
+    sentName.current = null
     setName(bot.name)
   }, [bot.name, open])
   useEffect(() => {
@@ -48,8 +51,11 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
   }, [open, focusName])
   const saveName = (): void => {
     const next = name.trim()
-    if (next && next !== bot.name) {
+    // Escape saves and a blur may follow; the second call must not send the same rename again.
+    if (next && next !== bot.name && next !== sentName.current) {
+      sentName.current = next
       updateBot(bot, { name: next }).catch((error: unknown) => {
+        sentName.current = null
         setName(bot.name)
         reportSimpleError('rename the bot')(error)
       })
@@ -63,11 +69,23 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
     await openBotChat(bot).catch(reportSimpleError('open the new chat'))
   }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        // Escape and click-outside unmount the card before the name field blurs, so save here.
+        if (!next) {
+          saveName()
+        }
+        onOpenChange(next)
+      }}
+    >
       <DialogContent className="max-w-[420px] rounded-3xl">
         <DialogHeader className="flex-row items-center gap-3">
           <BotIcon color={color} size={48} />
           <DialogTitle className="sr-only">{bot.name}</DialogTitle>
+          <DialogDescription className="sr-only">
+            Name, colour, brain and folder for this bot.
+          </DialogDescription>
           <ImeInput
             ref={nameRef}
             value={name}
@@ -137,9 +155,12 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
         <select
           value={bot.projectId ?? ''}
           onChange={(e) =>
-            void updateBot(bot, { projectId: e.target.value || null }).catch(
-              reportSimpleError('change the folder')
-            )
+            // Secret grants belong to the old project; carrying them over would hand the new one
+            // secrets it was never given. Orca's own picker clears them too.
+            void updateBot(bot, {
+              projectId: e.target.value || null,
+              projectSecretGrants: []
+            }).catch(reportSimpleError('change the folder'))
           }
           aria-label="Works in"
           className="h-9 rounded-xl border bg-background px-2 text-sm"

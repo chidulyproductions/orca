@@ -91,6 +91,7 @@ export function SimpleRoster(p: Props): React.JSX.Element {
           value={p.query}
           onChange={(e) => p.onQuery(e.target.value)}
           placeholder="Search"
+          aria-label="Search bots"
           className="h-9 min-w-0 flex-1 rounded-full border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
         />
         <button

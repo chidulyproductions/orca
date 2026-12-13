@@ -26,9 +26,17 @@ export { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 export { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 export type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 export { createBot, updateBot, useHasBot, refreshBots } from '@/lib/bot-catalog'
+export { subscribeToBotCatalog } from '@/lib/bot-catalog'
+export { useStructuredPromptResponseHold } from '@/components/native-chat/prompts/use-structured-prompt-response-hold'
 export { readBotHostListFailed } from '@/lib/bot-catalog-snapshot'
 export { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 export type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 export { useBotHostProjects } from '@/components/bots/BotProjectPicker'
-export { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+export {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
 export { ImeInput } from '@/lib/text-input/ime/ime-text-field'

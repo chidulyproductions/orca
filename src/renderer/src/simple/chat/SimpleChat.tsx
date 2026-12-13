@@ -121,9 +121,10 @@ function SimpleChatSession({ bot, sessionId }: { bot: Bot; sessionId: string }):
                   <button
                     key={b.optionId}
                     type="button"
+                    disabled={chat.holds(prompt)}
                     onClick={() => chat.answer(prompt, b.optionId)}
                     className={cn(
-                      'rounded-full px-4 py-1.5 text-sm font-medium',
+                      'rounded-full px-4 py-1.5 text-sm font-medium disabled:opacity-50',
                       b.primary ? 'bg-primary text-primary-foreground' : 'border hover:bg-accent'
                     )}
                   >

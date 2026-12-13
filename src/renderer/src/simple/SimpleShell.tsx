@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   botRefKey,
   readBotHostListFailed,
   refreshBots,
+  subscribeToBotCatalog,
   useBots,
   useHasBot
 } from './orca'
@@ -44,30 +45,32 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   const visible = useMemo(() => filterRoster(roster, query), [roster, query])
   // One create at a time: a double-click must not make two bots.
   const adding = useRef(false)
-  const add = async (name: string, pin: boolean): Promise<void> => {
+  // Chained, not try/finally: the React Compiler skips a component that has a finally clause.
+  const add = (name: string, pin: boolean): void => {
     if (adding.current) {
       return
     }
     adding.current = true
-    try {
-      const bot = await makeBot(
-        name,
-        shown.map((b) => b.color)
-      )
-      const key = botRefKey(bot)
-      if (pin) {
-        updatePrefs((p) => (p.pinned.includes(key) ? p : togglePinned(p, key)))
-      }
-      setQuery('')
-      setSelectedKey(key)
-    } catch (error) {
-      reportSimpleError('make the bot')(error)
-    } finally {
-      adding.current = false
-    }
+    makeBot(
+      name,
+      shown.map((b) => b.color)
+    )
+      .then((bot) => {
+        const key = botRefKey(bot)
+        if (pin) {
+          updatePrefs((p) => (p.pinned.includes(key) ? p : togglePinned(p, key)))
+        }
+        setQuery('')
+        setSelectedKey(key)
+        setCard({ open: false, focusName: false })
+      })
+      .catch(reportSimpleError('make the bot'))
+      .finally(() => {
+        adding.current = false
+      })
   }
   const onAdd = (): void => {
-    void add(
+    add(
       nextBotName(
         'New Bot',
         bots.map((b) => b.name)
@@ -77,7 +80,10 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   }
   // Orca's own answer: null until every host has listed, false when listed with no bots.
   const hasBot = useHasBot(true)
-  const listFailed = readBotHostListFailed(LOCAL_EXECUTION_HOST_ID)
+  // The catalog's failed flag is mutated in place; a plain read would be cached by the compiler.
+  const listFailed = useSyncExternalStore(subscribeToBotCatalog, () =>
+    readBotHostListFailed(LOCAL_EXECUTION_HOST_ID)
+  )
   return (
     <div className="flex h-full w-full" data-simple-shell>
       <aside className="flex w-[300px] shrink-0 flex-col border-r bg-sidebar">
@@ -87,7 +93,11 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           {...visible}
           bots={bots}
           selectedKey={selected ? selectedKey : null}
-          onSelect={setSelectedKey}
+          onSelect={(k) => {
+            setSelectedKey(k)
+            // A card left open for the old bot must not pop up for the next one.
+            setCard({ open: false, focusName: false })
+          }}
           isPinned={(k) => prefs.pinned.includes(k)}
           isHidden={(k) => prefs.hidden.includes(k)}
           onTogglePin={(k) => updatePrefs((p) => togglePinned(p, k))}
@@ -124,7 +134,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           <BotIcon color="#ef4444" size={96} />
           <button
             type="button"
-            onClick={() => void add('Chief of Staff', true)}
+            onClick={() => add('Chief of Staff', true)}
             className="rounded-full bg-primary px-6 py-3 text-[16px] font-semibold text-primary-foreground"
           >
             Meet your Chief of Staff
