@@ -11,8 +11,15 @@ export type SimpleChatItem =
   | { kind: 'from-me'; id: string; text: string }
   | { kind: 'from-bot'; id: string; text: string }
   /** An Orca bot card (connector offer, Google setup, bot request…) the simple window can't draw. */
-  /** A bot's offer to make a new bot. `askedByChi`: the turn it came in was started by Chi's own message. */
-  | { kind: 'make-bot'; id: string; offer: BotCreateOfferRecord; askedByChi: boolean }
+  /** A bot's offer to make a new bot. `askedByChi`: the turn it came in was started by Chi's own message.
+   *  `messageId`: the message it came in, which Orca keys the card's answer by. */
+  | {
+      kind: 'make-bot'
+      id: string
+      messageId: string
+      offer: BotCreateOfferRecord
+      askedByChi: boolean
+    }
   | { kind: 'needs-you'; id: string; text: string }
   | { kind: 'working' }
   | { kind: 'stuck' }
@@ -88,6 +95,7 @@ export function simplifyChat(
             items.push({
               kind: 'make-bot',
               id: madeBot ? `${m.id}:${index}` : m.id,
+              messageId: m.id,
               offer: card.value,
               askedByChi
             })

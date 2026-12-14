@@ -149,7 +149,13 @@ describe('simplifyChat', () => {
         readOffer
       )
       expect(items.map((i) => i.kind)).toEqual(['from-me', 'make-bot', 'from-bot'])
-      expect(items[1]).toEqual({ kind: 'make-bot', id: 'sys1', offer, askedByChi: true })
+      expect(items[1]).toEqual({
+        kind: 'make-bot',
+        id: 'sys1',
+        messageId: 'sys1',
+        offer,
+        askedByChi: true
+      })
     })
 
     const askedBy = (...before: NativeChatMessage[]) =>

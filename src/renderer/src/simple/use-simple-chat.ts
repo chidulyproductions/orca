@@ -58,6 +58,8 @@ export function useSimpleChat(
   sessionId: string
 ): {
   items: SimpleChatItem[]
+  /** The history's first read has come back (Orca's own 'ready'); before then `items` is empty. */
+  historyLoaded: boolean
   cards: { card: OkCard; prompt: StructuredPromptItem }[]
   send: (text: string) => boolean
   answer: (prompt: StructuredPromptItem, optionId: string) => void
@@ -87,6 +89,7 @@ export function useSimpleChat(
   )
   return {
     items,
+    historyLoaded: chat.status === 'ready',
     cards,
     send: (text) => chat.send(text) !== false,
     holds: hold.holds,

@@ -1,15 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
-import { BotItemMarkdown, cn, type Bot } from '../orca'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  BotItemMarkdown,
+  NativeChatBotKickoffContext,
+  cn,
+  type Bot,
+  type NativeChatBotKickoffView
+} from '../orca'
 import { TOGGLE_ADVANCED_EVENT } from '../use-simple-prefs'
 import { BotIcon } from '../BotIcon'
 import { useBotSessionId, useSimpleChat } from '../use-simple-chat'
+import { arrivedSince } from './make-bot-mode'
+import { MakeBotCard } from './MakeBotCard'
+import type { SimpleChatItem } from './simplify-chat'
 
 // A constant, not inline JSX text: the apostrophe trips react/no-unescaped-entities.
 const COULDNT_OPEN = "Couldn't open this chat."
 
-type Props = { bot: Bot; color: string; onOpenCard: () => void }
+type Props = {
+  bot: Bot
+  color: string
+  onOpenCard: () => void
+  /** Selects a bot by its ref key, such as one this chat just made. */
+  onSelectBot: (key: string) => void
+}
 
-export function SimpleChat({ bot, color, onOpenCard }: Props): React.JSX.Element {
+export function SimpleChat({ bot, color, onOpenCard, onSelectBot }: Props): React.JSX.Element {
   const session = useBotSessionId(bot)
   const sessionId = session.id
   return (
@@ -25,7 +40,12 @@ export function SimpleChat({ bot, color, onOpenCard }: Props): React.JSX.Element
         </button>
       </header>
       {sessionId ? (
-        <SimpleChatSession key={sessionId} bot={bot} sessionId={sessionId} />
+        <SimpleChatSession
+          key={sessionId}
+          bot={bot}
+          sessionId={sessionId}
+          onSelectBot={onSelectBot}
+        />
       ) : session.failed ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
           {COULDNT_OPEN}
@@ -46,8 +66,46 @@ export function SimpleChat({ bot, color, onOpenCard }: Props): React.JSX.Element
   )
 }
 
-function SimpleChatSession({ bot, sessionId }: { bot: Bot; sessionId: string }): React.JSX.Element {
+function SimpleChatSession({
+  bot,
+  sessionId,
+  onSelectBot
+}: {
+  bot: Bot
+  sessionId: string
+  onSelectBot: (key: string) => void
+}): React.JSX.Element {
   const chat = useSimpleChat(bot, sessionId)
+  // The rows already there when the history first loaded, recorded once (set during render, as
+  // React allows, so no ref is read or written). An offer among them is old: it never makes a bot
+  // by surprise. Rows after them arrived while this chat was open.
+  const [loadedIds, setLoadedIds] = useState<ReadonlySet<string> | null>(null)
+  if (loadedIds === null && chat.historyLoaded) {
+    setLoadedIds(new Set(chat.items.flatMap((item) => ('id' in item ? [item.id] : []))))
+  }
+  const arrived = useMemo(
+    () =>
+      arrivedSince(
+        chat.items.map((item) => ('id' in item ? item.id : undefined)),
+        loadedIds
+      ),
+    [chat.items, loadedIds]
+  )
+  // Orca's offer answers (No thanks) read this chat's session and send through this context, as
+  // NativeChatBotHomeScope gives it in Advanced.
+  const chatSend = chat.send
+  const kickoff = useMemo<NativeChatBotKickoffView>(
+    () => ({
+      live: false,
+      bot,
+      sessionId,
+      firstScreen: null,
+      firstKickoffId: null,
+      send: (text) => Promise.resolve(chatSend(text)),
+      sendBlockedReason: () => undefined
+    }),
+    [bot, sessionId, chatSend]
+  )
   const [draft, setDraft] = useState('')
   const [shown, setShown] = useState<string | null>(null)
   const end = useRef<HTMLDivElement>(null)
@@ -68,36 +126,18 @@ function SimpleChatSession({ bot, sessionId }: { bot: Bot; sessionId: string }):
     }
   }
   return (
-    <>
+    <NativeChatBotKickoffContext.Provider value={kickoff}>
       <div className="scrollbar-sleek flex-1 overflow-y-auto px-6 py-5">
         <div className="mx-auto flex max-w-[720px] flex-col gap-3">
-          {chat.items.map((item) =>
-            item.kind === 'from-me' ? (
-              <div
-                key={item.id}
-                className="ml-auto max-w-[80%] whitespace-pre-wrap rounded-2xl bg-accent px-4 py-2 text-[15px]"
-              >
-                {item.text}
-              </div>
-            ) : item.kind === 'from-bot' ? (
-              <div key={item.id} className="max-w-[90%]">
-                <BotItemMarkdown text={item.text} className="text-[15px] leading-[22px]" />
-              </div>
-            ) : item.kind === 'needs-you' ? (
-              <div key={item.id} className="rounded-2xl border bg-card p-4" data-simple-ok-card>
-                <div className="text-[15px] font-medium">{item.text}</div>
-                <OpenAdvancedButton />
-              </div>
-            ) : item.kind === 'working' ? (
-              <div key="working" className="text-sm text-muted-foreground">
-                Working on it…
-              </div>
-            ) : (
-              <div key="stuck" className="text-sm text-destructive">
-                {bot.name} got stuck. Try asking again.
-              </div>
-            )
-          )}
+          {chat.items.map((item) => (
+            <ChatItem
+              key={'id' in item ? item.id : item.kind}
+              item={item}
+              bot={bot}
+              arrived={'id' in item && arrived.has(item.id)}
+              onSelectBot={onSelectBot}
+            />
+          ))}
           {chat.cards.map(({ card, prompt }) => (
             <div key={card.id} className="rounded-2xl border bg-card p-4" data-simple-ok-card>
               <div className="text-[15px] font-medium">{card.text}</div>
@@ -157,8 +197,59 @@ function SimpleChatSession({ bot, sessionId }: { bot: Bot; sessionId: string }):
           </div>
         )}
       </div>
-    </>
+    </NativeChatBotKickoffContext.Provider>
   )
+}
+
+/** One row of the chat. Every kind is drawn on purpose: the switch is exhaustive, so a new kind
+ *  can't fall into another kind's look (such as "got stuck") by accident. */
+function ChatItem({
+  item,
+  bot,
+  arrived,
+  onSelectBot
+}: {
+  item: SimpleChatItem
+  bot: Bot
+  arrived: boolean
+  onSelectBot: (key: string) => void
+}): React.JSX.Element {
+  switch (item.kind) {
+    case 'from-me':
+      return (
+        <div className="ml-auto max-w-[80%] whitespace-pre-wrap rounded-2xl bg-accent px-4 py-2 text-[15px]">
+          {item.text}
+        </div>
+      )
+    case 'from-bot':
+      return (
+        <div className="max-w-[90%]">
+          <BotItemMarkdown text={item.text} className="text-[15px] leading-[22px]" />
+        </div>
+      )
+    case 'make-bot':
+      return (
+        <MakeBotCard
+          offer={item.offer}
+          cardId={item.messageId}
+          askedByChi={item.askedByChi}
+          arrivedWhileOpen={arrived}
+          proposer={bot}
+          onOpen={onSelectBot}
+        />
+      )
+    case 'needs-you':
+      return (
+        <div className="rounded-2xl border bg-card p-4" data-simple-ok-card>
+          <div className="text-[15px] font-medium">{item.text}</div>
+          <OpenAdvancedButton />
+        </div>
+      )
+    case 'working':
+      return <div className="text-sm text-muted-foreground">Working on it…</div>
+    case 'stuck':
+      return <div className="text-sm text-destructive">{bot.name} got stuck. Try asking again.</div>
+  }
 }
 
 function OpenAdvancedButton(): React.JSX.Element {

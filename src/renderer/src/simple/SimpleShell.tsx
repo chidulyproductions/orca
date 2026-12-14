@@ -69,6 +69,11 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
         adding.current = false
       })
   }
+  const select = (key: string): void => {
+    setSelectedKey(key)
+    // A card left open for the old bot must not pop up for the next one.
+    setCard({ open: false, focusName: false })
+  }
   const onAdd = (): void => {
     add(
       nextBotName(
@@ -93,11 +98,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           {...visible}
           bots={bots}
           selectedKey={selected ? selectedKey : null}
-          onSelect={(k) => {
-            setSelectedKey(k)
-            // A card left open for the old bot must not pop up for the next one.
-            setCard({ open: false, focusName: false })
-          }}
+          onSelect={select}
           isPinned={(k) => prefs.pinned.includes(k)}
           isHidden={(k) => prefs.hidden.includes(k)}
           onTogglePin={(k) => updatePrefs((p) => togglePinned(p, k))}
@@ -117,6 +118,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           bot={selected}
           color={color}
           onOpenCard={() => setCard({ open: true, focusName: false })}
+          onSelectBot={select}
         />
       ) : listFailed ? (
         <main className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">

@@ -45,3 +45,10 @@ export {
 export { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 export type { BotCreateOfferRecord } from '../../../shared/bots/bot-proposal'
 export { formatAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedules'
+export { deleteBot } from '@/lib/bot-catalog'
+export { botCreateOfferState, proposalCreateParams } from '../../../shared/bots/bot-proposal'
+export { useNativeChatOffer } from '@/components/native-chat/NativeChatOfferActions'
+export {
+  NativeChatBotKickoffContext,
+  type NativeChatBotKickoffView
+} from '@/components/native-chat/native-chat-bot-kickoff-view'
