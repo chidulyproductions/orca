@@ -9,7 +9,7 @@ import {
 import { TOGGLE_ADVANCED_EVENT } from '../use-simple-prefs'
 import { BotIcon } from '../BotIcon'
 import { useBotSessionId, useSimpleChat } from '../use-simple-chat'
-import { arrivedSince } from './make-bot-mode'
+import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
 import { MakeBotCard } from './MakeBotCard'
 import type { SimpleChatItem } from './simplify-chat'
 
@@ -78,7 +78,11 @@ function SimpleChatSession({
   const chat = useSimpleChat(bot, sessionId)
   // The rows already there when the history first loaded, recorded once (set during render, as
   // React allows, so no ref is read or written). An offer among them is old: it never makes a bot
-  // by surprise. Rows after them arrived while this chat was open.
+  // by surprise. An offer counts as arrived only with all three checks in arrivedWhileOpen, so
+  // history reaching the list a render after 'ready' can't make an old offer look new.
+  const [openedAt] = useState(() => Date.now())
+  // Chi sent a message from this open chat; a reload or bot switch starts it false again.
+  const [sentHere, setSentHere] = useState(false)
   const [loadedIds, setLoadedIds] = useState<ReadonlySet<string> | null>(null)
   if (loadedIds === null && chat.historyLoaded) {
     setLoadedIds(new Set(chat.items.flatMap((item) => ('id' in item ? [item.id] : []))))
@@ -121,6 +125,7 @@ function SimpleChatSession({
     if (chat.send(draft)) {
       setDraft('')
       setNotSent(false)
+      setSentHere(true)
     } else {
       setNotSent(true)
     }
@@ -134,7 +139,15 @@ function SimpleChatSession({
               key={'id' in item ? item.id : item.kind}
               item={item}
               bot={bot}
-              arrived={'id' in item && arrived.has(item.id)}
+              arrived={
+                item.kind === 'make-bot' &&
+                arrivedWhileOpen({
+                  rowArrived: arrived.has(item.id),
+                  offeredAt: item.offer.offeredAt,
+                  openedAt,
+                  sentHere
+                })
+              }
               onSelectBot={onSelectBot}
             />
           ))}

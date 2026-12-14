@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { arrivedSince, makeBotMode, type MakeBotMode, type OfferStateKind } from './make-bot-mode'
+import {
+  arrivedSince,
+  arrivedWhileOpen,
+  makeBotMode,
+  type MakeBotMode,
+  type OfferStateKind
+} from './make-bot-mode'
 
 describe('makeBotMode', () => {
   // Every combination: the safety rule is that only an offer Chi asked for, still open, that
@@ -73,5 +79,54 @@ describe('arrivedSince', () => {
 
   it('skips rows with no id (working / stuck)', () => {
     expect(arrivedSince(['a', undefined, 'c'], new Set(['a']))).toEqual(new Set(['c']))
+  })
+
+  it('fails safe: when none of the loaded rows can be found, nothing counts as arrived', () => {
+    expect(arrivedSince(items('x', 'y', 'z'), new Set(['a', 'b']))).toEqual(new Set())
+  })
+})
+
+describe('arrivedWhileOpen', () => {
+  const opened = 1_000
+  const fresh = { rowArrived: true, offeredAt: opened + 5, openedAt: opened, sentHere: true }
+
+  it('is true for an offer made after this chat opened, in a turn Chi sent from it', () => {
+    expect(arrivedWhileOpen(fresh)).toBe(true)
+  })
+
+  it('a brand-new empty chat (Chief of Staff’s first conversation) still counts', () => {
+    // Empty history latched, Chi asks here, the offer lands after opening.
+    const rowArrived = arrivedSince(['me1', 'offer1'], new Set()).has('offer1')
+    expect(arrivedWhileOpen({ ...fresh, rowArrived })).toBe(true)
+  })
+
+  it('history that shows up one step after ready never counts as arrived', () => {
+    // The latch caught an empty list; the old history (with an old, open offer) lands a render later.
+    const rowArrived = arrivedSince(['me0', 'old-offer'], new Set()).has('old-offer')
+    expect(rowArrived).toBe(true)
+    expect(
+      arrivedWhileOpen({
+        rowArrived,
+        offeredAt: opened - 60_000,
+        openedAt: opened,
+        sentHere: false
+      })
+    ).toBe(false)
+    // Even after Chi sends something new here, the old offer stays old.
+    expect(
+      arrivedWhileOpen({ rowArrived, offeredAt: opened - 60_000, openedAt: opened, sentHere: true })
+    ).toBe(false)
+  })
+
+  it('an offer made before this chat opened is old', () => {
+    expect(arrivedWhileOpen({ ...fresh, offeredAt: opened - 1 })).toBe(false)
+  })
+
+  it('without a message Chi sent from this chat, nothing is made (a reload mid-turn asks)', () => {
+    expect(arrivedWhileOpen({ ...fresh, sentHere: false })).toBe(false)
+  })
+
+  it('a row that was in the loaded history is old', () => {
+    expect(arrivedWhileOpen({ ...fresh, rowArrived: false })).toBe(false)
   })
 })

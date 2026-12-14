@@ -38,7 +38,26 @@ export function arrivedSince(
     return new Set()
   }
   const lastLoaded = ids.findLastIndex((id) => id !== undefined && loaded.has(id))
+  // Loaded rows we can't find: we can't tell old from new, so nothing counts as new.
+  if (lastLoaded === -1 && loaded.size > 0) {
+    return new Set()
+  }
   return new Set(
     ids.slice(lastLoaded + 1).flatMap((id) => (id !== undefined && !loaded.has(id) ? [id] : []))
   )
+}
+
+/** Whether a make-bot offer arrived while this chat was open. It doesn't rest on when Orca's
+ *  history reaches the list: all three must hold.
+ *  - `rowArrived`: its row came after the history the chat first loaded (`arrivedSince`).
+ *  - `offeredAt >= openedAt`: the host made the offer after this chat opened, so an old offer in the
+ *    history is old however late it shows up (both clocks are this Mac's for the local host).
+ *  - `sentHere`: Chi sent a message from this open chat, so a reload or a switch mid-turn asks. */
+export function arrivedWhileOpen(input: {
+  rowArrived: boolean
+  offeredAt: number
+  openedAt: number
+  sentHere: boolean
+}): boolean {
+  return input.rowArrived && input.sentHere && input.offeredAt >= input.openedAt
 }
