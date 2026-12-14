@@ -1,6 +1,8 @@
 import {
   agentJournalItemSubagentId,
   nativeChatBotCardsOf,
+  type BotCreateOfferRecord,
+  type NativeChatBlockBotCard,
   type NativeChatBotCardBlock,
   type NativeChatMessage
 } from '../orca'
@@ -9,6 +11,8 @@ export type SimpleChatItem =
   | { kind: 'from-me'; id: string; text: string }
   | { kind: 'from-bot'; id: string; text: string }
   /** An Orca bot card (connector offer, Google setup, bot request…) the simple window can't draw. */
+  /** A bot's offer to make a new bot. `askedByChi`: the turn it came in was started by Chi's own message. */
+  | { kind: 'make-bot'; id: string; offer: BotCreateOfferRecord; askedByChi: boolean }
   | { kind: 'needs-you'; id: string; text: string }
   | { kind: 'working' }
   | { kind: 'stuck' }
@@ -16,7 +20,7 @@ export type SimpleChatItem =
 export const NEEDS_YOU_TEXT = "This bot needs something the simple window can't show yet."
 
 /** Reads the Orca bot cards a status line carries; injectable so tests need no real payloads. */
-export type CardReader = (block: NativeChatBotCardBlock) => readonly unknown[]
+export type CardReader = (block: NativeChatBotCardBlock) => readonly NativeChatBlockBotCard[]
 
 function words(m: NativeChatMessage, hasCard: (b: NativeChatBotCardBlock) => boolean): string {
   return m.blocks
@@ -37,13 +41,15 @@ export function simplifyChat(
 ): SimpleChatItem[] {
   const hasCard = (b: NativeChatBotCardBlock): boolean => cardsOf(b).length > 0
   const items: SimpleChatItem[] = []
+  // Whether the latest user-side message was Chi's own; an offer made in her turn needs no card.
+  let askedByChi = false
   for (const m of messages) {
     // Sub-agent rows share the session timeline; only the bot's own thread belongs here.
     if (agentJournalItemSubagentId(m) !== null) {
       continue
     }
     // command: slash commands; from: agent-to-agent mail; asker: relayed from Slack/Discord etc.
-    if (
+    const fromChi =
       m.role === 'user' &&
       !m.command &&
       !m.from &&
@@ -51,7 +57,11 @@ export function simplifyChat(
       !m.sentAs &&
       !m.orcaNotice &&
       !m.automationRun
-    ) {
+    if (m.role === 'user' && m.orcaNotice !== 'card-answer') {
+      // Answering an OK card is not a new turn, so it must not change who the turn belongs to.
+      askedByChi = fromChi
+    }
+    if (fromChi) {
       const t = words(m, hasCard)
       if (t) {
         items.push({ kind: 'from-me', id: m.id, text: t })
@@ -67,8 +77,25 @@ export function simplifyChat(
         }
       }
       // A card the simple window can't draw must not vanish: say so, and Chi opens Advanced.
+      let madeBot = false
       m.blocks.forEach((b, index) => {
-        if (b.type === 'text' && cardsOf(b).length > 0) {
+        if (b.type !== 'text') {
+          return
+        }
+        const cards = cardsOf(b)
+        for (const card of cards) {
+          if (card.kind === 'createOffer') {
+            items.push({
+              kind: 'make-bot',
+              id: madeBot ? `${m.id}:${index}` : m.id,
+              offer: card.value,
+              askedByChi
+            })
+            madeBot = true
+            break
+          }
+        }
+        if (cards.some((c) => c.kind !== 'createOffer')) {
           items.push({ kind: 'needs-you', id: `${m.id}:${index}`, text: NEEDS_YOU_TEXT })
         }
       })

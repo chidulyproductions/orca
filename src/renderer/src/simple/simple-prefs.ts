@@ -1,10 +1,31 @@
-export type SimplePrefs = { version: 1; pinned: string[]; hidden: string[]; advanced: boolean }
+export type SimplePrefs = {
+  version: 1
+  pinned: string[]
+  hidden: string[]
+  advanced: boolean
+  /** Routine cards Chi has seen or answered (`<automationId>@<hash>`, see routineCardId). */
+  seenRoutines: string[]
+  /** Bots whose existing routines were marked seen the first time the window read them. */
+  routineBaselines: string[]
+  profileName: string | null
+}
 
 export const PREFS_KEY = 'simple-shell:prefs:v1'
-export const DEFAULT_PREFS: SimplePrefs = { version: 1, pinned: [], hidden: [], advanced: false }
+export const DEFAULT_PREFS: SimplePrefs = {
+  version: 1,
+  pinned: [],
+  hidden: [],
+  advanced: false,
+  seenRoutines: [],
+  routineBaselines: [],
+  profileName: null
+}
 
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : []
+
+const nameOrNull = (v: unknown): string | null =>
+  typeof v === 'string' && v.trim() ? v.trim() : null
 
 const field = (v: object, key: string): unknown => (key in v ? Reflect.get(v, key) : undefined)
 
@@ -23,7 +44,10 @@ export function parseSimplePrefs(raw: string | null): SimplePrefs {
       pinned,
       // The toggles keep the lists disjoint; hand-edited or older data may not, and pinned wins.
       hidden: strings(field(v, 'hidden')).filter((k) => !pinned.includes(k)),
-      advanced: field(v, 'advanced') === true
+      advanced: field(v, 'advanced') === true,
+      seenRoutines: strings(field(v, 'seenRoutines')),
+      routineBaselines: strings(field(v, 'routineBaselines')),
+      profileName: nameOrNull(field(v, 'profileName'))
     }
   } catch {
     return DEFAULT_PREFS

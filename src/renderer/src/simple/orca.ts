@@ -15,7 +15,10 @@ export type { NativeChatMessage } from '../../../shared/native-chat/native-chat-
 export type { StructuredPromptItem } from '../../../shared/agent-session/view/structured-agent-session-message-projection'
 export { sortBotsBySidebarOrder } from '../../../shared/bots/bot-homes'
 export { nativeChatBotCardsOf } from '../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
-export type { NativeChatBotCardBlock } from '../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
+export type {
+  NativeChatBlockBotCard,
+  NativeChatBotCardBlock
+} from '../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
 export { agentSessionLatestFailureLine } from '../../../shared/agent-session/failures/agent-session-visible-failures'
 export type { Bot } from '../../../shared/bot-types'
 export { useStructuredAgentSession } from '@/components/native-chat/session/structured/use-structured-agent-session'
@@ -40,3 +43,5 @@ export {
   DialogTitle
 } from '@/components/ui/dialog'
 export { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+export type { BotCreateOfferRecord } from '../../../shared/bots/bot-proposal'
+export { formatAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedules'

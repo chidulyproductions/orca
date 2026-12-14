@@ -21,8 +21,40 @@ describe('parseSimplePrefs', () => {
       version: 1,
       pinned: ['a', 'b'],
       hidden: [],
-      advanced: true
+      advanced: true,
+      seenRoutines: [],
+      routineBaselines: [],
+      profileName: null
     })
+  })
+
+  it('reads the Plan 3 fields, defaulting missing ones', () => {
+    const p = parseSimplePrefs(
+      JSON.stringify({
+        version: 1,
+        pinned: [],
+        hidden: [],
+        advanced: false,
+        seenRoutines: ['r1@abc', 'r1@abc', 7],
+        profileName: '  Chi  '
+      })
+    )
+    expect(p.seenRoutines).toEqual(['r1@abc'])
+    expect(p.routineBaselines).toEqual([])
+    expect(p.profileName).toBe('Chi')
+  })
+
+  it('treats a blank or non-string profile name as unset', () => {
+    const name = (profileName: unknown) =>
+      parseSimplePrefs(JSON.stringify({ version: 1, profileName })).profileName
+    expect(name('   ')).toBeNull()
+    expect(name(3)).toBeNull()
+  })
+
+  it('has no dismissed-offers field (Orca keeps offer answers)', () => {
+    expect(
+      parseSimplePrefs(JSON.stringify({ version: 1, dismissedOffers: ['o1'] }))
+    ).not.toHaveProperty('dismissedOffers')
   })
 
   it('removes duplicates, and a key both pinned and hidden stays pinned only', () => {
