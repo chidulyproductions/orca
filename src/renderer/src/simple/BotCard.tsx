@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import {
+  Button,
   Dialog,
+  DialogCancel,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   BotHostedAddProjectDialog,
@@ -10,21 +14,25 @@ import {
   cn,
   openBotChat,
   updateBot,
+  useBotHome,
   useBotHostProjects,
   useNewBotProjectField,
   type Bot
 } from './orca'
 import { BotIcon } from './BotIcon'
-import { permissionFor } from './brains'
+import { BRAINS, brainUpdate, currentBrain, permissionFor, type Brain } from './brains'
+import { OpenCodeAskBlocked, ensureOpenCodeAsks } from './ensure-opencode-asks'
 import { RAINBOW } from './rainbow'
 import { reportSimpleError } from './report-error'
 
-// Design §3: exactly these three brains. The free two arrive in Plan 3 (they need Chi's free keys).
-const BRAINS = [
-  { label: 'Claude', agent: 'claude', ready: true },
-  { label: 'Gemini · free', agent: null, ready: false },
-  { label: 'Kimi · free', agent: null, ready: false }
-] as const
+function reportBrainSwitchError(error: unknown): void {
+  if (error instanceof OpenCodeAskBlocked) {
+    console.error('[simple] change the brain refused', error)
+    toast.error(error.message)
+    return
+  }
+  reportSimpleError('change the brain')(error)
+}
 
 type Props = {
   bot: Bot
@@ -86,11 +94,22 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
       setName(bot.name)
     }
   }
-  const switchBrain = async (agent: 'claude'): Promise<void> => {
-    await updateBot(bot, { agent, launch: null, permissionMode: permissionFor(agent) })
+  const home = useBotHome(bot)
+  // The brain waiting on "Switch … ? This starts a fresh chat."; null when no confirm is showing.
+  const [confirming, setConfirming] = useState<Brain | null>(null)
+  const switchBrain = async (brain: Brain): Promise<void> => {
+    if (brain.agent === 'opencode') {
+      // OpenCode ignores Orca's 'ask' mode; without its own ask rules the bot would act unasked.
+      if (!home) {
+        throw new Error('The bot’s folder is not loaded yet')
+      }
+      await ensureOpenCodeAsks(home)
+    }
+    await updateBot(bot, { ...brainUpdate(brain), permissionMode: permissionFor(brain.agent) })
     // updateBot doesn't move chatSessionId; open the new brain's fresh chat, as Orca's own switch does.
     await openBotChat(bot).catch(reportSimpleError('open the new chat'))
   }
+  const inUse = currentBrain(bot)
   return (
     <Dialog
       open={open}
@@ -150,31 +169,59 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
         <div className="mt-2 text-xs text-muted-foreground">Brain</div>
         <div className="flex flex-col gap-1">
           {BRAINS.map((b) => {
-            const current = b.agent !== null && bot.agent === b.agent
+            const current = inUse?.id === b.id
             return (
               <button
-                key={b.label}
+                key={b.id}
                 type="button"
-                disabled={!b.ready || current}
-                onClick={() => {
-                  if (b.agent) {
-                    void switchBrain(b.agent).catch(reportSimpleError('change the brain'))
-                  }
-                }}
+                disabled={!b.pickable || current}
+                onClick={() => setConfirming(b)}
                 className={cn(
                   'flex items-center justify-between rounded-xl border px-3 py-2 text-left text-sm',
                   current && 'border-ring bg-accent',
-                  !b.ready && 'opacity-50'
+                  !b.pickable && 'opacity-50'
                 )}
               >
                 <span>{b.label}</span>
                 <span className="text-xs text-muted-foreground">
-                  {current ? 'In use' : b.ready ? 'Starts a fresh chat' : 'Needs your free key'}
+                  {current ? 'In use' : b.pickable ? 'Starts a fresh chat' : 'Needs your free key'}
                 </span>
               </button>
             )
           })}
         </div>
+        <Dialog
+          open={confirming !== null}
+          onOpenChange={(next) => {
+            if (!next) {
+              setConfirming(null)
+            }
+          }}
+        >
+          <DialogContent size="confirm" initialFocus="cancel">
+            <DialogHeader>
+              <DialogTitle>
+                Switch {bot.name} to {confirming?.label}?
+              </DialogTitle>
+              <DialogDescription>This starts a fresh chat.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogCancel>Cancel</DialogCancel>
+              <Button
+                size="sm"
+                onClick={() => {
+                  const brain = confirming
+                  setConfirming(null)
+                  if (brain) {
+                    void switchBrain(brain).catch(reportBrainSwitchError)
+                  }
+                }}
+              >
+                Switch
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <div className="mt-2 text-xs text-muted-foreground">Works in</div>
         <select

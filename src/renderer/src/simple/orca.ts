@@ -43,9 +43,20 @@ export {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+export { DialogCancel } from '@/components/ui/dialog-parts'
+export { Button } from '@/components/ui/button'
+export { useBotHome } from '@/components/settings/bots/use-bot-home-file'
+export {
+  readBotHomeFile,
+  writeBotHomeFile,
+  type BotHome
+} from '@/components/settings/bots/bot-home-files'
+export { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
+export { isConfirmedFileNotFoundError } from '../../../shared/file-write/file-write-disk-precondition'
 export { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 export type { BotCreateOfferRecord } from '../../../shared/bots/bot-proposal'
 export { formatAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedules'
