@@ -85,7 +85,7 @@ export function SimpleRoster(p: Props): React.JSX.Element {
     )
   }
   return (
-    <nav className="bot-sidebar-scrollbar flex h-full flex-col gap-1 overflow-y-auto px-3 pb-3">
+    <nav className="bot-sidebar-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-3">
       <div className="sticky top-0 z-10 flex items-center gap-2 bg-sidebar pb-2">
         <input
           value={p.query}

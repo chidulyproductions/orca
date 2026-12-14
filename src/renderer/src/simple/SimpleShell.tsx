@@ -10,6 +10,7 @@ import {
 } from './orca'
 import { BotCard } from './BotCard'
 import { BotIcon } from './BotIcon'
+import { ProfileRow } from './ProfileRow'
 import { SimpleChat } from './chat/SimpleChat'
 import { SimpleRoster } from './SimpleRoster'
 import { makeBot } from './create-bot'
@@ -111,6 +112,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
             setCard({ open: true, focusName: true })
           }}
         />
+        <ProfileRow />
       </aside>
       {selected ? (
         <SimpleChat

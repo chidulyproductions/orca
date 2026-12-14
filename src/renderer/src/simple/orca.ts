@@ -34,7 +34,11 @@ export { useStructuredPromptResponseHold } from '@/components/native-chat/prompt
 export { readBotHostListFailed } from '@/lib/bot-catalog-snapshot'
 export { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 export type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-export { useBotHostProjects } from '@/components/bots/BotProjectPicker'
+export {
+  BotHostedAddProjectDialog,
+  useBotHostProjects,
+  useNewBotProjectField
+} from '@/components/bots/BotProjectPicker'
 export {
   Dialog,
   DialogContent,

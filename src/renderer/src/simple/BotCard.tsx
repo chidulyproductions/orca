@@ -5,11 +5,13 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  BotHostedAddProjectDialog,
   ImeInput,
   cn,
   openBotChat,
   updateBot,
   useBotHostProjects,
+  useNewBotProjectField,
   type Bot
 } from './orca'
 import { BotIcon } from './BotIcon'
@@ -37,6 +39,27 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
   const nameRef = useRef<HTMLInputElement>(null)
   const sentName = useRef<string | null>(null)
   const projects = useBotHostProjects(bot.hostId)
+  const folderNameRef = useRef<HTMLInputElement>(null)
+  const field = useNewBotProjectField(
+    bot.hostId,
+    bot.projectId ?? undefined,
+    undefined,
+    folderNameRef
+  )
+  // Set only when "Add a folder…" is chosen: the bot and folder it was on. Orca's add dialog picks
+  // the project it made through `field`; that is the only change we save. `bot` stays out of the
+  // effect's dependencies so a rename or colour change elsewhere is never overwritten by it.
+  const addingFolder = useRef<{ bot: Bot; from: string | undefined } | null>(null)
+  useEffect(() => {
+    const pending = addingFolder.current
+    if (pending && field.projectId && field.projectId !== pending.from) {
+      addingFolder.current = null
+      // Secret grants belong to the old project, so they are cleared with the folder.
+      void updateBot(pending.bot, { projectId: field.projectId, projectSecretGrants: [] }).catch(
+        reportSimpleError('save the new folder')
+      )
+    }
+  }, [field.projectId])
   useEffect(() => {
     sentName.current = null
     setName(bot.name)
@@ -156,14 +179,21 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
         <div className="mt-2 text-xs text-muted-foreground">Works in</div>
         <select
           value={bot.projectId ?? ''}
-          onChange={(e) =>
+          onChange={(e) => {
+            if (e.target.value === '__add__') {
+              addingFolder.current = { bot, from: field.projectId }
+              field.addProject.handleOpenAddProject()
+              return
+            }
+            addingFolder.current = null
+            field.setProjectId(e.target.value || null)
             // Secret grants belong to the old project; carrying them over would hand the new one
             // secrets it was never given. Orca's own picker clears them too.
             void updateBot(bot, {
               projectId: e.target.value || null,
               projectSecretGrants: []
             }).catch(reportSimpleError('change the folder'))
-          }
+          }}
           aria-label="Works in"
           className="h-9 rounded-xl border bg-background px-2 text-sm"
         >
@@ -173,7 +203,9 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
               {p.displayName}
             </option>
           ))}
+          <option value="__add__">Add a folder…</option>
         </select>
+        <BotHostedAddProjectDialog field={field} />
       </DialogContent>
     </Dialog>
   )
