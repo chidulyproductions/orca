@@ -11,7 +11,12 @@ import { botDot, type BotDot } from './status-dot'
 const NO_UNSUBSCRIBE = (): void => {}
 
 /** One live subscription per row, to just this bot's session. */
-export function useBotStatus(bot: Bot): { dot: BotDot; preview: string | null } {
+export function useBotStatus(bot: Bot): {
+  dot: BotDot
+  preview: string | null
+  /** The bot's chat is paused on an approval or a question. */
+  waitingOnOk: boolean
+} {
   // One owner per host, so `feed` is the same object across renders.
   const feed = getStructuredAgentSessionStatusFeed(botTarget(bot))
   const sessionId = bot.chatSessionId
@@ -30,6 +35,7 @@ export function useBotStatus(bot: Bot): { dot: BotDot; preview: string | null } 
   const needsYou = useListedBotItemsNeedingOwner(bot)
   return {
     dot: botDot({ status: summary?.status, stuck: summaryStuck(summary), needsYou }),
-    preview: summaryPreview(summary)
+    preview: summaryPreview(summary),
+    waitingOnOk: summary?.status === 'attention'
   }
 }

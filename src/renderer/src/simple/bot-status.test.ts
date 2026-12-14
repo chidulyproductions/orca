@@ -62,6 +62,23 @@ describe('summaryPreview', () => {
       'one · two · three'
     )
   })
+  it('never shows mail from another bot as something Chi said', () => {
+    // Orca's summary flattens the mail envelope onto one line (seen live, 2026-12-14).
+    const mail =
+      '──── From: ORCA_SESSION_ID:ACC27845-C92D-4D45-ADF5-D288CC718295 (orca_session_id:acc27845-c92d-4d45-adf5-d288cc718295) (question) ──── Subject: What is 2 plus 2? Reply with just the number. [Payload: {"botRequest":{"from":"Harness Test Sender"}}] [Reply: orca-dev orchestration reply --id msg_1 --body \'...\'] ────────'
+    expect(summaryPreview({ latestPrompt: mail })).toBe(
+      'From another bot: What is 2 plus 2? Reply with just the number.'
+    )
+    expect(summaryPreview({ latestPrompt: '──── From: X (x) (status) ──── Subject:' })).toBe(
+      'From another bot'
+    )
+  })
+  it('never shows Orca’s NO_REPLY marker as the bot’s last words', () => {
+    expect(summaryPreview({ lastAssistantMessage: 'NO_REPLY', latestPrompt: 'do it' })).toBe(
+      'You: do it'
+    )
+    expect(summaryPreview({ lastAssistantMessage: 'NO_REPLY' })).toBeNull()
+  })
   it('never shows Orca’s kickoff prompt as something Chi said', () => {
     expect(summaryPreview({ latestPrompt: 'Getting set up' })).toBeNull()
     expect(

@@ -1,11 +1,15 @@
 import {
   agentJournalItemSubagentId,
+  botRequestCardText,
+  isQuietBotResult,
   nativeChatBotCardsOf,
+  stripQuietBotMarker,
   type BotCreateOfferRecord,
   type NativeChatBlockBotCard,
   type NativeChatBotCardBlock,
   type NativeChatMessage
 } from '../orca'
+import { botMailText } from './bot-mail-text'
 import { readHandover } from './finish-on-claude'
 
 export type SimpleChatItem =
@@ -22,7 +26,13 @@ export type SimpleChatItem =
       askedByChi: boolean
       firstInTurn: boolean
     }
-  /** An Orca bot card (connector offer, Google setup, bot request…) the simple window can't draw. */
+  /** Mail from another bot: a request to this one, or its answer to something this one asked.
+   *  `botName` is null when Orca has no name for the sender. Chi didn't type it, so it is a quiet
+   *  line and never his bubble. */
+  | { kind: 'from-other-bot'; id: string; botName: string | null; text: string }
+  /** What this bot asked of, or handed to, another bot: Orca's own line for its request card. */
+  | { kind: 'to-other-bot'; id: string; text: string }
+  /** An Orca bot card (connector offer, Google setup…) the simple window can't draw. */
   | { kind: 'needs-you'; id: string; text: string }
   /** The recap sent to Claude when a free brain ran out: Chi didn't type it, so it is a quiet line. */
   | { kind: 'handover'; id: string; fromBrain: string }
@@ -35,6 +45,22 @@ export const NEEDS_YOU_TEXT = "This bot needs something the simple window can't 
 
 /** Reads the Orca bot cards a status line carries; injectable so tests need no real payloads. */
 export type CardReader = (block: NativeChatBotCardBlock) => readonly NativeChatBlockBotCard[]
+
+/** Reads what another bot said out of Orca's mail envelope (empty when it said nothing to this
+ *  one); injectable for the same reason. */
+export type MailReader = (
+  blocks: NativeChatMessage['blocks'],
+  from: NativeChatMessage['from']
+) => string
+
+/** Orca tells a bot to answer `NO_REPLY` when it has nothing for its owner: that is never shown. */
+const spoken = (t: string): string => (isQuietBotResult(t) ? '' : stripQuietBotMarker(t))
+
+/** Who mail from other bots is from, as Orca named them when it wrote; null when it had no name. */
+function mailSender(from: NonNullable<NativeChatMessage['from']>): string | null {
+  const names = [...new Set(from.senders.flatMap((s) => (s.name?.trim() ? [s.name.trim()] : [])))]
+  return names.length > 0 ? names.join(', ') : null
+}
 
 function words(m: NativeChatMessage, hasCard: (b: NativeChatBotCardBlock) => boolean): string {
   return m.blocks
@@ -89,7 +115,8 @@ export function lastTurnStartedByChi(messages: readonly NativeChatMessage[]): bo
 export function simplifyChat(
   messages: readonly NativeChatMessage[],
   state: { working: boolean; stuck: boolean; waitingForOk: boolean },
-  cardsOf: CardReader = nativeChatBotCardsOf
+  cardsOf: CardReader = nativeChatBotCardsOf,
+  mailText: MailReader = botMailText
 ): SimpleChatItem[] {
   const hasCard = (b: NativeChatBotCardBlock): boolean => cardsOf(b).length > 0
   const items: SimpleChatItem[] = []
@@ -114,8 +141,16 @@ export function simplifyChat(
       } else if (t) {
         items.push({ kind: 'from-me', id: m.id, text: t })
       }
-    } else if (m.role !== 'user') {
-      const t = words(m, hasCard)
+    } else if (m.role === 'user') {
+      // Only what another bot asked or answered is drawn; a worker's task, a relayed ask and
+      // Orca's own notes to the bot stay out, as before.
+      const said =
+        m.from?.orchestration?.message === 'mail-notice' ? mailText(m.blocks, m.from) : ''
+      if (m.from && said) {
+        items.push({ kind: 'from-other-bot', id: m.id, botName: mailSender(m.from), text: said })
+      }
+    } else {
+      const t = spoken(words(m, hasCard))
       const last = items.at(-1)
       if (t && m.role === 'assistant') {
         if (last?.kind === 'from-bot') {
@@ -132,7 +167,13 @@ export function simplifyChat(
         }
         const cards = cardsOf(b)
         for (const card of cards) {
-          if (card.kind === 'createOffer') {
+          if (card.kind === 'botRequest') {
+            items.push({
+              kind: 'to-other-bot',
+              id: `${m.id}:${index}`,
+              text: botRequestCardText(card.value)
+            })
+          } else if (card.kind === 'createOffer') {
             items.push({
               kind: 'make-bot',
               id: madeBot ? `${m.id}:${index}` : m.id,
@@ -146,7 +187,7 @@ export function simplifyChat(
             break
           }
         }
-        if (cards.some((c) => c.kind !== 'createOffer')) {
+        if (cards.some((c) => c.kind !== 'createOffer' && c.kind !== 'botRequest')) {
           items.push({ kind: 'needs-you', id: `${m.id}:${index}`, text: NEEDS_YOU_TEXT })
         }
       })

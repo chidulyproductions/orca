@@ -338,3 +338,113 @@ describe('lastTurnStartedByChi', () => {
     ).toBe(true)
   })
 })
+
+describe('bots talking to each other', () => {
+  const mail = (name: string | null): NativeChatMessage['from'] =>
+    junk({
+      kind: 'agent',
+      senders: [{ party: { address: 'orca_session_id:a' }, name, bot: true }],
+      orchestration: { message: 'mail-notice', mailbox: 'x', dispatchId: null, messages: [] }
+    })
+  const readMail = (blocks: NativeChatMessage['blocks']): string =>
+    blocks[0]?.type === 'text' ? blocks[0].text.replace('ENVELOPE ', '') : ''
+  const noCards: CardReader = () => []
+
+  it('shows mail from another bot as a quiet line that names the bot, never as Chi’s bubble', () => {
+    const items = simplifyChat(
+      [msg('user', [text('ENVELOPE What is 2 plus 2?')], { id: 'q', from: mail('Wedding Music') })],
+      idle,
+      noCards,
+      readMail
+    )
+    expect(items).toEqual([
+      { kind: 'from-other-bot', id: 'q', botName: 'Wedding Music', text: 'What is 2 plus 2?' }
+    ])
+  })
+
+  it('still draws the line when Orca has no name for the sender', () => {
+    const items = simplifyChat(
+      [msg('user', [text('ENVELOPE hi')], { id: 'q', from: mail(null) })],
+      idle,
+      noCards,
+      readMail
+    )
+    expect(items).toEqual([{ kind: 'from-other-bot', id: 'q', botName: null, text: 'hi' }])
+  })
+
+  it('draws nothing for mail in which no bot said anything (Orca’s own notes to the bot)', () => {
+    const items = simplifyChat(
+      [msg('user', [text('raw')], { from: mail('Wedding Music') })],
+      idle,
+      noCards,
+      () => ''
+    )
+    expect(items).toEqual([])
+  })
+
+  it('keeps other agent traffic hidden: a worker’s task is not bot mail', () => {
+    const task = junk<NativeChatMessage['from']>({
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'task', runId: 'r', taskId: 't', dispatchId: 'd' }
+    })
+    expect(simplifyChat([msg('user', [text('do it')], { from: task })], idle, noCards)).toEqual([])
+  })
+
+  it('mail from another bot does not count as Chi starting the turn', () => {
+    expect(
+      lastTurnStartedByChi([
+        msg('user', [text('hi')]),
+        msg('user', [text('ENVELOPE q')], { from: mail('Wedding Music') })
+      ])
+    ).toBe(false)
+  })
+
+  it('shows what this bot asked another bot as Orca’s own line, not "can’t show yet"', () => {
+    const request = {
+      toBotId: 'b2',
+      toBotName: 'Wedding Music',
+      purpose: 'question' as const,
+      subject: 'What is the first dance?',
+      messageId: 'msg_1'
+    }
+    const reader: CardReader = (block) =>
+      'botRequest' in block ? [{ kind: 'botRequest', value: request }] : []
+    const items = simplifyChat(
+      [
+        msg(
+          'system',
+          [
+            {
+              ...text('Asked Wedding Music: What is the first dance?'),
+              ...junk<object>({ botRequest: request })
+            }
+          ],
+          {
+            id: 'sys1'
+          }
+        )
+      ],
+      idle,
+      reader
+    )
+    expect(items).toEqual([
+      { kind: 'to-other-bot', id: 'sys1:0', text: 'Asked Wedding Music: What is the first dance?' }
+    ])
+  })
+
+  it('never prints Orca’s NO_REPLY marker', () => {
+    const items = simplifyChat(
+      [
+        msg('assistant', [text('Handed off.')]),
+        msg('assistant', [text('NO_REPLY')]),
+        msg('assistant', [text('**NO_REPLY**')]),
+        msg('assistant', [text('Saved the list.\n\nNO_REPLY')])
+      ],
+      idle
+    )
+    expect(items.map((i) => ('text' in i ? i.text : i.kind))).toEqual([
+      'Handed off.\n\nSaved the list.'
+    ])
+  })
+})

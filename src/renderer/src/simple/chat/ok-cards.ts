@@ -1,4 +1,5 @@
 import type { StructuredPromptItem } from '../orca'
+import { readBotMailCommand, type BotMailCommand } from './bot-mail-command'
 
 export type OkButton = { optionId: string; label: string; primary: boolean }
 export type OkCard = {
@@ -8,6 +9,20 @@ export type OkCard = {
   buttons: OkButton[]
   /** No buttons the simple window can offer: the card points Chi to Advanced instead. */
   openAdvanced?: true
+  /** What is being sent, always in view (bot mail only): who and what must not hide in details. */
+  summary?: string
+  /** The mail this approval would send to another bot, when its whole command is exactly that. */
+  mail?: BotMailCommand
+  /** With `mail`: the option that allows it this once, when the approval offers one. */
+  allowOnceId?: string
+}
+
+/** Names for a mail card. Both answer null when the window doesn't know. */
+export type MailNames = {
+  /** The bot a `bot:<name or id>` address means. */
+  recipient: (to: string) => string | null
+  /** The bot that sent the mail with this id into this chat. */
+  asker: (messageId: string) => string | null
 }
 
 type Option = { id: string; label: string; intent?: string }
@@ -112,22 +127,86 @@ function approvalAction(
   return null
 }
 
+/** The exact command an approval is for, or null when the window can't be sure of it. Read from
+ *  facts only: Claude's approval carries its tool's input as JSON in `detail` (cut short, it no
+ *  longer parses, so nothing is assumed); OpenCode's title is the command when it is the one
+ *  running command. Never from the title's or description's wording, which the bot writes. */
+export function approvalCommand(
+  prompt: StructuredPromptItem,
+  tools: readonly RunningTool[] = []
+): string | null {
+  const body = prompt.body
+  if (body.kind !== 'approval') {
+    return null
+  }
+  if (body.toolName) {
+    if (!COMMAND_TOOLS.has(body.toolName.toLowerCase()) || !body.detail) {
+      return null
+    }
+    try {
+      return commandOf(JSON.parse(body.detail))
+    } catch {
+      return null
+    }
+  }
+  const running = tools.filter(
+    (t) => COMMAND_TOOLS.has(t.name.toLowerCase()) && commandOf(t.input) === body.title
+  )
+  return running.length === 1 ? body.title : null
+}
+
+function mailCard(
+  mail: BotMailCommand,
+  names: MailNames | undefined
+): { text: string; summary: string } {
+  if (mail.kind === 'reply') {
+    const asker = names?.asker(mail.messageId) ?? 'the bot that asked'
+    return { text: `Send this answer back to ${asker}?`, summary: mail.body }
+  }
+  const label = mail.purpose === 'question' ? 'Question' : 'Hand-off'
+  return {
+    text: `Send this to ${names?.recipient(mail.to) ?? mail.to}?`,
+    // Bots often repeat the subject as the body (seen live): once is enough.
+    summary: [`${label}: ${mail.subject}`, mail.body === mail.subject ? null : mail.body]
+      .filter(Boolean)
+      .join('\n\n')
+  }
+}
+
 /** An Orca prompt as Chi sees it: plain words first, the raw command or full path only as a
  *  detail. `tools`: the bot's running tool calls, which say what an OpenCode approval is.
  *  Always returns a card, so a prompt is never silently dropped. */
-export function okCardOf(prompt: StructuredPromptItem, tools: readonly RunningTool[] = []): OkCard {
+export function okCardOf(
+  prompt: StructuredPromptItem,
+  tools: readonly RunningTool[] = [],
+  names?: MailNames
+): OkCard {
   const body = prompt.body
   if (body.kind === 'approval') {
     const buttons = approvalButtons(body.options)
     if (buttons.length === 0) {
       return advancedCard(prompt.itemId, body.title || body.displayName || null)
     }
+    const command = approvalCommand(prompt, tools)
+    const mail = command === null ? null : readBotMailCommand(command)
+    if (mail && command !== null) {
+      const allow = body.options.find((o) => o.intent === 'allow_once')
+      return {
+        id: prompt.itemId,
+        ...mailCard(mail, names),
+        detail: command,
+        buttons,
+        mail,
+        ...(allow ? { allowOnceId: allow.id } : {})
+      }
+    }
     const text =
       body.description ??
       body.displayName ??
       approvalAction(body.title, body.toolName, tools) ??
       GENERIC
-    return { id: prompt.itemId, text, detail: body.title || null, buttons }
+    // The real command when the window is sure of it: "Allow Bash?" tells Chi nothing.
+    return { id: prompt.itemId, text, detail: command ?? (body.title || null), buttons }
   }
   if (body.questions?.length) {
     return advancedCard(prompt.itemId, body.question || null)

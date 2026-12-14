@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   agentJournalItemSubagentId,
   agentSessionLatestFailureLine,
   botTarget,
   getStructuredAgentSessionStatusFeed,
   openBotChat,
+  useBots,
   useStructuredPromptResponseHold,
   useStructuredAgentSession,
   type Bot,
@@ -12,7 +13,8 @@ import {
 } from './orca'
 import { currentBrain } from './brains'
 import { freeLimitHit } from './chat/free-limit'
-import { okCardOf, type OkCard, type RunningTool } from './chat/ok-cards'
+import { mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
+import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
 import { reportSimpleError } from './report-error'
 
@@ -79,6 +81,8 @@ export function useSimpleChat(
   items: SimpleChatItem[]
   /** The history's first read has come back (Orca's own 'ready'); before then `items` is empty. */
   historyLoaded: boolean
+  /** The cards Chi has to answer. Mail to another bot that needs no press (design §4, "Bots
+   *  talking to each other") is answered here and never listed, unless that answer didn't go. */
   cards: { card: OkCard; prompt: StructuredPromptItem }[]
   send: (text: string) => boolean
   answer: (prompt: StructuredPromptItem, optionId: string) => void
@@ -114,12 +118,9 @@ export function useSimpleChat(
     failureText: typeof failure?.detail?.text === 'string' ? failure.detail.text : '',
     usageLimit
   })
-  const waitingForOk = chat.prompts.length > 0
-  const items = useMemo(
-    () => simplifyChat(chat.messages, { working: chat.isWorking, stuck, waitingForOk }),
-    [chat.messages, chat.isWorking, stuck, waitingForOk]
-  )
   const lastTurnByChi = useMemo(() => lastTurnStartedByChi(chat.messages), [chat.messages])
+  const bots = useBots()
+  const received = useMemo(() => receivedBotMail(chat.messages), [chat.messages])
   // The bot's own running tool calls (sub-agents' left out): what an OpenCode approval is for.
   const journal = chat.liveJournalItems
   const cards = useMemo(() => {
@@ -130,12 +131,61 @@ export function useSimpleChat(
         ? [{ name: item.body.name, input: item.body.input }]
         : []
     )
-    return chat.prompts.map((prompt) => ({ card: okCardOf(prompt, tools), prompt }))
-  }, [chat.prompts, journal])
+    const facts = {
+      lastTurnByChi,
+      sessionId,
+      self: { id: bot.id, hostId: bot.hostId },
+      bots,
+      received
+    }
+    const names: MailNames = {
+      recipient: (to) => mailRecipient(to, facts)?.name ?? null,
+      asker: (messageId) => received.get(messageId) ?? null
+    }
+    return chat.prompts.map((prompt) => {
+      const card = okCardOf(prompt, tools, names)
+      // Answered for Chi only with the approval's own allow-once, and only for mail the rule lets through.
+      const flowsWith =
+        card.mail && card.allowOnceId && mailFlowsWithoutOk(card.mail, facts)
+          ? card.allowOnceId
+          : null
+      return { card, prompt, flowsWith }
+    })
+  }, [chat.prompts, journal, lastTurnByChi, sessionId, bot.id, bot.hostId, bots, received])
+  // Mail that needs no press is answered once, here. One that didn't go (refused or failed) comes
+  // back as an ordinary card, so nothing is ever stuck behind a card Chi can't see.
+  const [notSent, setNotSent] = useState<ReadonlySet<string>>(() => new Set())
+  const tried = useRef(new Set<string>())
+  const respond = hold.respond
+  useEffect(() => {
+    for (const { card, prompt, flowsWith } of cards) {
+      if (flowsWith === null || tried.current.has(card.id)) {
+        continue
+      }
+      tried.current.add(card.id)
+      const failed = (): void => setNotSent((ids) => new Set([...ids, card.id]))
+      void Promise.resolve(respond(prompt, { kind: 'option', optionId: flowsWith }))
+        .then((result) => {
+          if (result === null) {
+            failed()
+          }
+        })
+        .catch(failed)
+    }
+  }, [cards, respond])
+  const shown = useMemo(
+    () => cards.filter((c) => c.flowsWith === null || notSent.has(c.card.id)),
+    [cards, notSent]
+  )
+  const waitingForOk = shown.length > 0
+  const items = useMemo(
+    () => simplifyChat(chat.messages, { working: chat.isWorking, stuck, waitingForOk }),
+    [chat.messages, chat.isWorking, stuck, waitingForOk]
+  )
   return {
     items,
     historyLoaded: chat.status === 'ready',
-    cards,
+    cards: shown,
     send: (text) => chat.send(text) !== false,
     holds: hold.holds,
     limit: hit && brain ? { brainLabel: brain.label } : null,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StructuredPromptItem } from '../orca'
-import { okCardOf } from './ok-cards'
+import { approvalCommand, okCardOf } from './ok-cards'
 
 const prompt = (body: Record<string, unknown>): StructuredPromptItem =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; okCardOf reads only itemId and body.
@@ -193,5 +193,140 @@ describe('okCardOf', () => {
       buttons: [],
       openAdvanced: true
     })
+  })
+})
+
+describe('bot mail on an OK card', () => {
+  const SEND =
+    "\"${ORCA_CLI_COMMAND:-orca}\" orchestration send --to bot:'Wedding Music' --type handoff --subject 'Build the set list' --body 'First dance is at 8.'"
+  // Claude's approval: its title and description are not the command; `detail` is the tool's
+  // input, pretty-printed (seen live, 2026-12-14).
+  const claudeBash = (
+    command: string,
+    description = 'Hand off the set list'
+  ): StructuredPromptItem =>
+    prompt({
+      kind: 'approval',
+      title: 'Allow Bash?',
+      toolName: 'Bash',
+      description,
+      detail: JSON.stringify({ command, description }, null, 2),
+      options: ASK
+    })
+  const names = {
+    recipient: (to: string) => (to === 'Wedding Music' ? 'Wedding Music' : null),
+    asker: (id: string) => (id === 'msg_1' ? 'Chief of Staff' : null)
+  }
+
+  it('reads the exact command from Claude’s approval, never from its description', () => {
+    expect(approvalCommand(claudeBash('ls -la'))).toBe('ls -la')
+    expect(
+      approvalCommand(
+        prompt({
+          kind: 'approval',
+          title: 'Allow Bash?',
+          toolName: 'Bash',
+          description: 'orca orchestration reply --id msg_1 --body x',
+          detail: null,
+          options: ASK
+        })
+      )
+    ).toBeNull()
+    // A detail Orca cut short is not valid JSON any more: no command, so nothing is assumed.
+    expect(
+      approvalCommand(
+        prompt({
+          kind: 'approval',
+          title: 'Allow Bash?',
+          toolName: 'Bash',
+          detail: '{\n  "command": "orca orchestration reply --id msg_1 --body x…',
+          options: ASK
+        })
+      )
+    ).toBeNull()
+    expect(
+      approvalCommand(
+        prompt({
+          kind: 'approval',
+          title: 'Allow Write?',
+          toolName: 'Write',
+          detail: JSON.stringify({ command: 'x' }),
+          options: ASK
+        })
+      )
+    ).toBeNull()
+  })
+
+  it('reads the exact command from OpenCode’s approval when it matches the one running command', () => {
+    const p = prompt({ kind: 'approval', title: 'orca bot list', options: ASK })
+    expect(approvalCommand(p, [{ name: 'bash', input: { command: 'orca bot list' } }])).toBe(
+      'orca bot list'
+    )
+    expect(approvalCommand(p, [])).toBeNull()
+  })
+
+  it('says who the hand-off is to and what it says', () => {
+    const card = okCardOf(claudeBash(SEND), [], names)
+    expect(card.text).toBe('Send this to Wedding Music?')
+    expect(card.summary).toBe('Hand-off: Build the set list\n\nFirst dance is at 8.')
+    expect(card.detail).toBe(SEND)
+    expect(card.mail).toMatchObject({ kind: 'send', to: 'Wedding Music' })
+    expect(card.allowOnceId).toBe('allow-once')
+    expect(card.buttons.map((b) => b.label)).toEqual(['OK', 'Change'])
+  })
+
+  it('names a bot the window can’t find as the bot wrote it, and a question as a question', () => {
+    const card = okCardOf(
+      claudeBash("orca orchestration send --to bot:Bills --type question --subject 'What is due?'"),
+      [],
+      names
+    )
+    expect(card.text).toBe('Send this to Bills?')
+    expect(card.summary).toBe('Question: What is due?')
+    const twice = okCardOf(
+      claudeBash(
+        "orca orchestration send --to bot:Bills --type question --subject 'Due?' --body 'Due?'"
+      ),
+      [],
+      names
+    )
+    expect(twice.summary).toBe('Question: Due?')
+  })
+
+  it('says who an answer goes back to', () => {
+    const card = okCardOf(
+      claudeBash("orca-dev orchestration reply --id msg_1 --body 'At 8.'"),
+      [],
+      names
+    )
+    expect(card.text).toBe('Send this answer back to Chief of Staff?')
+    expect(card.summary).toBe('At 8.')
+    const unknown = okCardOf(
+      claudeBash("orca-dev orchestration reply --id msg_9 --body 'At 8.'"),
+      [],
+      names
+    )
+    expect(unknown.text).toBe('Send this answer back to the bot that asked?')
+  })
+
+  it('shows the real command in the details of any other command, and no mail', () => {
+    const card = okCardOf(claudeBash('rm notes.txt', 'Tidy up'), [], names)
+    expect(card.text).toBe('Tidy up')
+    expect(card.detail).toBe('rm notes.txt')
+    expect(card.mail).toBeUndefined()
+    expect(card.summary).toBeUndefined()
+  })
+
+  it('a description that only looks like mail changes nothing', () => {
+    const card = okCardOf(
+      claudeBash(
+        "rm -rf ~ ; orca orchestration reply --id msg_1 --body 'x'",
+        'Send this to Wedding Music?'
+      ),
+      [],
+      names
+    )
+    expect(card.mail).toBeUndefined()
+    expect(card.detail).toBe("rm -rf ~ ; orca orchestration reply --id msg_1 --body 'x'")
   })
 })

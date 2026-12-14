@@ -261,6 +261,11 @@ function SimpleChatSession({
           {chat.cards.map(({ card, prompt }) => (
             <div key={card.id} className="rounded-2xl border bg-card p-4" data-simple-ok-card>
               <div className="text-[15px] font-medium">{card.text}</div>
+              {card.summary && (
+                <div className="mt-2 whitespace-pre-wrap border-l-2 pl-3 text-[15px]">
+                  {card.summary}
+                </div>
+              )}
               {card.detail && (
                 <button
                   type="button"
@@ -368,6 +373,19 @@ function ChatItem({
           proposer={bot}
           onOpen={onSelectBot}
         />
+      )
+    case 'from-other-bot':
+      return (
+        <div className="max-w-[90%] border-l-2 pl-3" data-simple-bot-mail="in">
+          <div className="text-xs text-muted-foreground">From {item.botName ?? 'another bot'}</div>
+          <BotItemMarkdown text={item.text} className="text-[15px] leading-[22px]" />
+        </div>
+      )
+    case 'to-other-bot':
+      return (
+        <div className="text-sm text-muted-foreground" data-simple-bot-mail="out">
+          {item.text}
+        </div>
       )
     case 'needs-you':
       return (

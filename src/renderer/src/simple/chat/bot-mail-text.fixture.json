@@ -1,0 +1,44 @@
+{
+  "text": "[Orca: 2 messages, oldest first; a later message from the same sender may supersede an earlier one.]\n\n\u2500\u2500\u2500\u2500 From: ORCA_SESSION_ID:4B429AD9-BF55-4C89-A574-B16941F52E19 (orca_session_id:4b429ad9-bf55-4c89-a574-b16941f52e19) (status) \u2500\u2500\u2500\u2500\nSubject: Re: What is 2 plus 2? Reply with just the number.\nHarness Test Receiver's chat is waiting for its owner to approve or answer something, so Harness Test Receiver hasn't finished your question msg_68924b5e6631 (\"What is 2 plus 2? Reply with just the number.\") yet. Harness Test Receiver continues once they respond there, and Orca tells you if it ends without answering, so don't redo it. If it can't wait, decide without it and tell Harness Test Receiver so it doesn't also do it.\n[Reply: orca-dev orchestration reply --id msg_8cc67c6773db --from orca_session_id:d5e26ca3-77b9-4863-a036-1eb07e16671e --body '...']\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\n\u2500\u2500\u2500\u2500 From: ORCA_SESSION_ID:4B429AD9-BF55-4C89-A574-B16941F52E19 (orca_session_id:4b429ad9-bf55-4c89-a574-b16941f52e19) (status) \u2500\u2500\u2500\u2500\nSubject: Re: What is 2 plus 2? Reply with just the number.\n4\n[Payload: {\"requestId\":\"msg_68924b5e6631\",\"botAnswer\":{\"from\":\"Harness Test Receiver\",\"answers\":\"your question\",\"next\":\"Your owner already sees this answer on its card, so don't repeat, quote or summarize it. Finish the job with it. Write only what the card doesn't say: what you do next with it, or where it conflicts with your own work, in one line; with nothing new, just do the next step.\"}}]\n[Reply: orca-dev orchestration reply --id msg_27fb1a80a36d --from orca_session_id:d5e26ca3-77b9-4863-a036-1eb07e16671e --body '...']\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n\n[Agent mail. Status never wakes: put where your work stands on your item (bot) or task (worker), and read theirs there. To answer an agent waiting on you, whether accepting or reporting the result, reply to its message (orca orchestration reply --id <msg>); to make one act, or to pass on your owner's decision or an instruction, send a question or handoff (--item <n> only for the recipient's item it is about). When you answer agent mail, answer only what it asks (you can reply to the same message id again with a later result); never send acknowledgements or thanks; write plain sentences with normal spacing.]",
+  "from": {
+    "kind": "agent",
+    "senders": [
+      {
+        "party": {
+          "terminalHandle": null,
+          "orcaSessionId": "4b429ad9-bf55-4c89-a574-b16941f52e19",
+          "address": "orca_session_id:4b429ad9-bf55-4c89-a574-b16941f52e19"
+        },
+        "name": "Harness Test Receiver",
+        "agent": "claude",
+        "bot": true
+      }
+    ],
+    "orchestration": {
+      "message": "mail-notice",
+      "mailbox": "orca_session_id:d5e26ca3-77b9-4863-a036-1eb07e16671e",
+      "dispatchId": null,
+      "messages": [
+        {
+          "messageId": "msg_8cc67c6773db",
+          "runId": "run_unbound",
+          "from": "orca_session_id:4b429ad9-bf55-4c89-a574-b16941f52e19",
+          "content": {
+            "subject": [244, 293],
+            "body": [294, 723]
+          }
+        },
+        {
+          "messageId": "msg_27fb1a80a36d",
+          "runId": "run_unbound",
+          "from": "orca_session_id:4b429ad9-bf55-4c89-a574-b16941f52e19",
+          "content": {
+            "subject": [1061, 1110],
+            "body": [1111, 1112],
+            "payload": [1123, 1508]
+          }
+        }
+      ]
+    }
+  }
+}

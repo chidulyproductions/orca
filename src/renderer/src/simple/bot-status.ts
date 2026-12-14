@@ -1,4 +1,4 @@
-import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from './orca'
+import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff, isQuietBotResult } from './orca'
 
 // Pure helpers over a host status summary. Kept structural (not Orca's summary type) so they
 // stay testable.
@@ -34,12 +34,31 @@ function oneLine(t: string | undefined): string {
 const isOrcaKickoff = (prompt: string): boolean =>
   prompt === BOT_CREATED_STATUS_LABEL || isBotCreatedKickoff(prompt)
 
-/** The bot's last reply; "You: <prompt>" only before it has replied, and never for Orca's kickoff. */
+// Mail from another bot, as Orca's summary flattens its envelope onto one line: a banner, the
+// subject (and body), then bracketed notes for the receiving agent. The summary carries no sender
+// name, only a session address, so the line can't say which bot.
+const MAIL_BANNER = /^─{2,} From: .*? \([a-z_]+\) ─{2,}(?: Subject:(.*))?$/
+const MAIL_NOTES = / \[(?:Payload|Reply): .*$| ─{2,}.*$| \[Agent mail\..*$/
+
+function mailPreview(prompt: string): string | null {
+  const match = MAIL_BANNER.exec(prompt)
+  if (!match) {
+    return null
+  }
+  const words = (match[1] ?? '').replace(MAIL_NOTES, '').trim()
+  return words ? `From another bot: ${words}` : 'From another bot'
+}
+
+/** The bot's last reply; "You: <prompt>" only before it has replied, and never for Orca's kickoff,
+ *  another bot's mail or Orca's `NO_REPLY` marker. */
 export function summaryPreview(s: SummaryLike | undefined): string | null {
   const reply = oneLine(s?.lastAssistantMessage)
-  if (reply) {
+  if (reply && !isQuietBotResult(reply)) {
     return reply
   }
   const prompt = oneLine(s?.latestPrompt)
-  return prompt && !isOrcaKickoff(prompt) ? `You: ${prompt}` : null
+  if (!prompt || isOrcaKickoff(prompt)) {
+    return null
+  }
+  return mailPreview(prompt) ?? `You: ${prompt}`
 }

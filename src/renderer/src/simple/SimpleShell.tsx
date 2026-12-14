@@ -8,6 +8,7 @@ import {
   useBots,
   useHasBot
 } from './orca'
+import { BackgroundOk } from './BackgroundOk'
 import { BotCard } from './BotCard'
 import { BotIcon } from './BotIcon'
 import { ProfileRow } from './ProfileRow'
@@ -153,6 +154,12 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           Pick a bot to start chatting.
         </main>
       )}
+      {/* The open chat answers for its own bot; mounting both would answer one card twice. */}
+      {bots
+        .filter((b) => botRefKey(b) !== selectedKey)
+        .map((b) => (
+          <BackgroundOk key={botRefKey(b)} bot={b} />
+        ))}
       {selected && card.open && (
         <BotCard
           bot={selected}
