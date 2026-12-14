@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { routineCardId, routineCards, withRoutineBaseline } from './routine-cards'
+import {
+  routineCardId,
+  routineCards,
+  withNewBotBaseline,
+  withRoutineBaseline
+} from './routine-cards'
 
 const describe_ = (rrule: string) => `every ${rrule}`
 const r = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -164,5 +169,27 @@ describe('withRoutineBaseline', () => {
     ])
     expect(next.seenRoutines).toEqual([])
     expect(next.routineBaselines).toEqual(['k'])
+  })
+})
+
+describe('withNewBotBaseline', () => {
+  it('a bot this window just made starts with an empty baseline, so its first routine gets a card', () => {
+    const next = withNewBotBaseline({ seenRoutines: ['x@1'], routineBaselines: [] }, 'k')
+    expect(next).toEqual({ seenRoutines: ['x@1'], routineBaselines: ['k'] })
+    // The first look at the bot (routines already set up) must not swallow them.
+    expect(withRoutineBaseline(next, 'k', [r('a')])).toBe(next)
+    expect(
+      routineCards({
+        routines: [r('a')],
+        botId: 'b1',
+        seen: next.seenRoutines,
+        describe: describe_
+      })
+    ).toHaveLength(1)
+  })
+
+  it('leaves a bot that already has a baseline alone', () => {
+    const p = { seenRoutines: [], routineBaselines: ['k'] }
+    expect(withNewBotBaseline(p, 'k')).toBe(p)
   })
 })

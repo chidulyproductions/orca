@@ -18,6 +18,8 @@ import { reportSimpleError } from './report-error'
 import { arrangeRoster } from './roster'
 import { filterRoster, nextBotName } from './roster-tools'
 import { toggleHidden, togglePinned } from './simple-prefs'
+import { coloursBeingMade } from './chat/make-bot-runs'
+import { startRoutineBaseline } from './use-bot-routines'
 import { useSaveShownColours } from './use-save-shown-colours'
 import { useSimpleBots } from './use-simple-bots'
 import type { SimplePrefs } from './simple-prefs'
@@ -52,12 +54,12 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
       return
     }
     adding.current = true
-    makeBot(
-      name,
-      shown.map((b) => b.color)
-    )
+    // Colours a make-bot offer is giving out right now count too, so two new bots never match.
+    makeBot(name, [...shown.map((b) => b.color), ...coloursBeingMade()])
       .then((bot) => {
         const key = botRefKey(bot)
+        // Anything it sets up before Chi first opens it is new: it gets a routine card.
+        startRoutineBaseline(bot)
         if (pin) {
           updatePrefs((p) => (p.pinned.includes(key) ? p : togglePinned(p, key)))
         }

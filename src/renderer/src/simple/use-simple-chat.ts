@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
+  agentJournalItemSubagentId,
   agentSessionLatestFailureLine,
   botTarget,
   getStructuredAgentSessionStatusFeed,
@@ -11,8 +12,8 @@ import {
 } from './orca'
 import { currentBrain } from './brains'
 import { freeLimitHit } from './chat/free-limit'
-import { okCardOf, type OkCard } from './chat/ok-cards'
-import { simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
+import { okCardOf, type OkCard, type RunningTool } from './chat/ok-cards'
+import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
 import { reportSimpleError } from './report-error'
 
 /** The bot's Home Chat id; opens it once if the host hasn't made one yet. A failed open is shown,
@@ -85,8 +86,8 @@ export function useSimpleChat(
   holds: (prompt: StructuredPromptItem) => boolean
   /** Set when a free brain is out of today's messages; the chat offers to finish on Claude. */
   limit: { brainLabel: string } | null
-  /** Chi's last message text, for the handover. */
-  lastMessage: string | null
+  /** Chi's own message started the last turn (not a routine, another bot or a relayed message). */
+  lastTurnByChi: boolean
 } {
   // Mounted bare, as Orca's BotGroupSessionReader does: no chat-pane wrappers needed.
   const chat = useStructuredAgentSession({
@@ -113,18 +114,24 @@ export function useSimpleChat(
     failureText: typeof failure?.detail?.text === 'string' ? failure.detail.text : '',
     usageLimit
   })
+  const waitingForOk = chat.prompts.length > 0
   const items = useMemo(
-    () => simplifyChat(chat.messages, { working: chat.isWorking, stuck }),
-    [chat.messages, chat.isWorking, stuck]
+    () => simplifyChat(chat.messages, { working: chat.isWorking, stuck, waitingForOk }),
+    [chat.messages, chat.isWorking, stuck, waitingForOk]
   )
-  const lastMessage = useMemo(
-    () => items.findLast((i) => i.kind === 'from-me')?.text ?? null,
-    [items]
-  )
-  const cards = useMemo(
-    () => chat.prompts.map((prompt) => ({ card: okCardOf(prompt), prompt })),
-    [chat.prompts]
-  )
+  const lastTurnByChi = useMemo(() => lastTurnStartedByChi(chat.messages), [chat.messages])
+  // The bot's own running tool calls (sub-agents' left out): what an OpenCode approval is for.
+  const journal = chat.liveJournalItems
+  const cards = useMemo(() => {
+    const tools: RunningTool[] = journal.flatMap((item) =>
+      item.body.kind === 'tool-call' &&
+      item.body.state === 'running' &&
+      agentJournalItemSubagentId(item) === null
+        ? [{ name: item.body.name, input: item.body.input }]
+        : []
+    )
+    return chat.prompts.map((prompt) => ({ card: okCardOf(prompt, tools), prompt }))
+  }, [chat.prompts, journal])
   return {
     items,
     historyLoaded: chat.status === 'ready',
@@ -132,7 +139,7 @@ export function useSimpleChat(
     send: (text) => chat.send(text) !== false,
     holds: hold.holds,
     limit: hit && brain ? { brainLabel: brain.label } : null,
-    lastMessage,
+    lastTurnByChi,
     answer: (prompt, optionId) => {
       void Promise.resolve(hold.respond(prompt, { kind: 'option', optionId }))
         .then((result) => {

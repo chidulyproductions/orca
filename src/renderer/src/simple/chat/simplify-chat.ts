@@ -6,22 +6,29 @@ import {
   type NativeChatBotCardBlock,
   type NativeChatMessage
 } from '../orca'
+import { readHandover } from './finish-on-claude'
 
 export type SimpleChatItem =
   | { kind: 'from-me'; id: string; text: string }
   | { kind: 'from-bot'; id: string; text: string }
-  /** An Orca bot card (connector offer, Google setup, bot request…) the simple window can't draw. */
   /** A bot's offer to make a new bot. `askedByChi`: the turn it came in was started by Chi's own message.
-   *  `messageId`: the message it came in, which Orca keys the card's answer by. */
+   *  `firstInTurn`: the first offer since the message that started the turn (at most one bot is made
+   *  per message). `messageId`: the message it came in, which Orca keys the card's answer by. */
   | {
       kind: 'make-bot'
       id: string
       messageId: string
       offer: BotCreateOfferRecord
       askedByChi: boolean
+      firstInTurn: boolean
     }
+  /** An Orca bot card (connector offer, Google setup, bot request…) the simple window can't draw. */
   | { kind: 'needs-you'; id: string; text: string }
+  /** The recap sent to Claude when a free brain ran out: Chi didn't type it, so it is a quiet line. */
+  | { kind: 'handover'; id: string; fromBrain: string }
   | { kind: 'working' }
+  /** The bot is paused on an OK card Chi hasn't answered: it isn't working, it's waiting on him. */
+  | { kind: 'waiting-for-ok' }
   | { kind: 'stuck' }
 
 export const NEEDS_YOU_TEXT = "This bot needs something the simple window can't show yet."
@@ -38,39 +45,73 @@ function words(m: NativeChatMessage, hasCard: (b: NativeChatBotCardBlock) => boo
     .join('\n\n')
 }
 
+const noCard = (): boolean => false
+
+/** Chi's own message: not a slash command, agent-to-agent mail, something relayed from
+ *  Slack/Discord, a special delivery, Orca's own notice or a routine run. */
+function typedByChi(m: NativeChatMessage): boolean {
+  return (
+    m.role === 'user' &&
+    !m.command &&
+    !m.from &&
+    !m.asker &&
+    !m.sentAs &&
+    !m.orcaNotice &&
+    !m.automationRun
+  )
+}
+
+/** A user-side row that starts a turn. Answering an OK card is not a new turn. */
+const startsTurn = (m: NativeChatMessage): boolean =>
+  m.role === 'user' && m.orcaNotice !== 'card-answer'
+
+/** Whether Chi himself started the turn this row opens. The handover is sent by the window, not
+ *  typed by Chi, so its turn never counts as his (nothing it leads to is made without a press). */
+function turnByChi(m: NativeChatMessage): boolean {
+  return typedByChi(m) && readHandover(words(m, noCard)) === null
+}
+
+/** Whether the chat's last turn was started by Chi's own message (not a routine, another bot, a
+ *  relayed message or a handover). */
+export function lastTurnStartedByChi(messages: readonly NativeChatMessage[]): boolean {
+  let byChi = false
+  for (const m of messages) {
+    if (agentJournalItemSubagentId(m) === null && startsTurn(m)) {
+      byChi = turnByChi(m)
+    }
+  }
+  return byChi
+}
+
 /** "Just the answer": my messages and the bot's words; tools, reasoning and system rows never show.
  *  `working` / `stuck` are computed by the caller (the structured session's `isWorking` is not the
  *  same as its `status`, whose 'error' only means the history read failed). */
 export function simplifyChat(
   messages: readonly NativeChatMessage[],
-  state: { working: boolean; stuck: boolean },
+  state: { working: boolean; stuck: boolean; waitingForOk: boolean },
   cardsOf: CardReader = nativeChatBotCardsOf
 ): SimpleChatItem[] {
   const hasCard = (b: NativeChatBotCardBlock): boolean => cardsOf(b).length > 0
   const items: SimpleChatItem[] = []
-  // Whether the latest user-side message was Chi's own; an offer made in her turn needs no card.
+  // Whether the latest user-side message was Chi's own; an offer made in his turn needs no card.
   let askedByChi = false
+  // Offers seen since that message: only the first can be made without a press.
+  let offersInTurn = 0
   for (const m of messages) {
     // Sub-agent rows share the session timeline; only the bot's own thread belongs here.
     if (agentJournalItemSubagentId(m) !== null) {
       continue
     }
-    // command: slash commands; from: agent-to-agent mail; asker: relayed from Slack/Discord etc.
-    const fromChi =
-      m.role === 'user' &&
-      !m.command &&
-      !m.from &&
-      !m.asker &&
-      !m.sentAs &&
-      !m.orcaNotice &&
-      !m.automationRun
-    if (m.role === 'user' && m.orcaNotice !== 'card-answer') {
-      // Answering an OK card is not a new turn, so it must not change who the turn belongs to.
-      askedByChi = fromChi
+    if (startsTurn(m)) {
+      askedByChi = turnByChi(m)
+      offersInTurn = 0
     }
-    if (fromChi) {
+    if (typedByChi(m)) {
       const t = words(m, hasCard)
-      if (t) {
+      const handover = readHandover(t)
+      if (handover) {
+        items.push({ kind: 'handover', id: m.id, fromBrain: handover.fromBrain })
+      } else if (t) {
         items.push({ kind: 'from-me', id: m.id, text: t })
       }
     } else if (m.role !== 'user') {
@@ -97,8 +138,10 @@ export function simplifyChat(
               id: madeBot ? `${m.id}:${index}` : m.id,
               messageId: m.id,
               offer: card.value,
-              askedByChi
+              askedByChi,
+              firstInTurn: offersInTurn === 0
             })
+            offersInTurn += 1
             madeBot = true
             break
           }
@@ -110,7 +153,7 @@ export function simplifyChat(
     }
   }
   if (state.working) {
-    items.push({ kind: 'working' })
+    items.push(state.waitingForOk ? { kind: 'waiting-for-ok' } : { kind: 'working' })
   }
   if (state.stuck) {
     items.push({ kind: 'stuck' })

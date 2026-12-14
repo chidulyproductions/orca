@@ -5,15 +5,17 @@ import {
   createBot,
   deleteBot,
   proposalCreateParams,
+  readBots,
   useBots,
   useNativeChatOffer,
   type Bot,
   type BotCreateOfferRecord
 } from '../orca'
 import { permissionFor } from '../brains'
-import { nextRainbowColor } from '../rainbow'
+import { nextRainbowColor, rainbowColours } from '../rainbow'
 import { reportSimpleError } from '../report-error'
-import { makeBotMode } from './make-bot-mode'
+import { startRoutineBaseline } from '../use-bot-routines'
+import { canUndoMade, makeBotMode } from './make-bot-mode'
 import { claimAutoMake, readMakeBotRun, runMakeBot, subscribeMakeBotRuns } from './make-bot-runs'
 
 type Props = {
@@ -22,6 +24,8 @@ type Props = {
   cardId: string
   askedByChi: boolean
   arrivedWhileOpen: boolean
+  /** The first offer since the message that started the turn: only it can be made with no press. */
+  firstInTurn: boolean
   proposer: Bot
   /** Selects a bot by its ref key. */
   onOpen: (key: string) => void
@@ -32,7 +36,7 @@ type Props = {
 function makeFromOffer(
   offer: BotCreateOfferRecord,
   proposer: Bot,
-  colours: readonly (string | null | undefined)[]
+  avatarColor: string
 ): Promise<Bot> {
   const agent = 'claude'
   return createBot(proposer.hostId, {
@@ -41,8 +45,25 @@ function makeFromOffer(
       fromOffer: { botId: proposer.id, offerId: offer.offerId }
     }),
     permissionMode: permissionFor(agent),
-    avatarColor: nextRainbowColor(colours)
+    avatarColor
+  }).then((bot) => {
+    // Anything it sets up before Chi first opens it is new: it gets a routine card.
+    startRoutineBaseline(bot)
+    return bot
   })
+}
+
+/** The next rainbow colour, read from the bot list as it is now (not as it was when the card last
+ *  drew), counting colours bots still being made are getting. */
+function freshColour(inFlight: readonly string[]): string {
+  const shown = rainbowColours(
+    readBots().map((b) => ({
+      key: botRefKey(b),
+      avatarColor: b.avatarColor,
+      createdAt: b.createdAt
+    }))
+  )
+  return nextRainbowColor([...shown.values(), ...inFlight])
 }
 
 // A constant, not inline JSX text: the apostrophe trips react/no-unescaped-entities.
@@ -55,6 +76,7 @@ export function MakeBotCard({
   cardId,
   askedByChi,
   arrivedWhileOpen,
+  firstInTurn,
   proposer,
   onOpen
 }: Props): React.JSX.Element | null {
@@ -70,14 +92,13 @@ export function MakeBotCard({
     bots.filter((b) => b.hostId === proposer.hostId)
   )
   const mode = makeBotMode(
-    { askedByChi, arrivedWhileOpen, dismissed: answering.dismissed },
+    { askedByChi, arrivedWhileOpen, firstInTurn, dismissed: answering.dismissed },
     state.kind
   )
   const name = offer.proposal.name.trim()
-  const colours = bots.map((b) => b.avatarColor)
   const make = (select: boolean): void => {
-    runMakeBot(key, `make ${name}`, () =>
-      makeFromOffer(offer, proposer, colours).then((bot) => {
+    runMakeBot(key, `make ${name}`, freshColour, (colour) =>
+      makeFromOffer(offer, proposer, colour).then((bot) => {
         if (select) {
           onOpen(botRefKey(bot))
         }
@@ -89,14 +110,16 @@ export function MakeBotCard({
   // makes a bot only once per offer, so a second window or a reload can't make a duplicate.
   useEffect(() => {
     if (mode === 'make-now' && claimAutoMake(key)) {
-      runMakeBot(key, `make ${name}`, () => makeFromOffer(offer, proposer, colours))
+      runMakeBot(key, `make ${name}`, freshColour, (colour) =>
+        makeFromOffer(offer, proposer, colour)
+      )
     }
-  }, [mode, key, name, offer, proposer, colours])
+  }, [mode, key, name, offer, proposer])
 
   const madeKey =
     state.kind === 'created' ? botRefKey({ hostId: proposer.hostId, id: state.botId }) : null
   const undo = (): void => {
-    if (state.kind !== 'created' || undoing) {
+    if (state.kind !== 'created' || undoing || !canUndoMade({ mode, arrivedWhileOpen })) {
       return
     }
     setUndoing(true)
@@ -119,11 +142,16 @@ export function MakeBotCard({
             Made {name} ·{' '}
             <button type="button" className={linkButton} onClick={() => onOpen(madeKey)}>
               Open
-            </button>{' '}
-            ·{' '}
-            <button type="button" className={linkButton} disabled={undoing} onClick={undo}>
-              Undo
             </button>
+            {canUndoMade({ mode, arrivedWhileOpen }) && (
+              <>
+                {' '}
+                ·{' '}
+                <button type="button" className={linkButton} disabled={undoing} onClick={undo}>
+                  Undo
+                </button>
+              </>
+            )}
           </>
         ) : mode === 'removed' ? (
           `Removed ${name}`
@@ -146,7 +174,7 @@ export function MakeBotCard({
   return (
     <div className="rounded-2xl border bg-card p-4" data-simple-make-bot>
       <div className="text-[15px] font-medium">
-        {proposer.name} suggests a new bot: {name}
+        {askedByChi ? `Make ${name} now?` : `${proposer.name} suggests a new bot: ${name}`}
       </div>
       {mode === 'ask' && (
         <div className="mt-3 flex gap-2">

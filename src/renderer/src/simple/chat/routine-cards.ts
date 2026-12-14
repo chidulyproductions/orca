@@ -77,3 +77,11 @@ export function withRoutineBaseline<
     seenRoutines: [...new Set([...p.seenRoutines, ...routines.filter(isRoutine).flatMap(idsOf)])]
   }
 }
+
+/** A bot this window just made: nothing it had before Chi saw it, so its baseline is empty and every
+ *  routine it sets up from now on (even before Chi first opens it) gets a card. */
+export function withNewBotBaseline<
+  P extends { seenRoutines: string[]; routineBaselines: string[] }
+>(p: P, botKey: string): P {
+  return withRoutineBaseline(p, botKey, [])
+}

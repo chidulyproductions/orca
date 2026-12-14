@@ -9,7 +9,12 @@ import {
   type Automation,
   type Bot
 } from './orca'
-import { routineCards, withRoutineBaseline, type RoutineCardData } from './chat/routine-cards'
+import {
+  routineCards,
+  withNewBotBaseline,
+  withRoutineBaseline,
+  type RoutineCardData
+} from './chat/routine-cards'
 import { updateSimplePrefs, useSimplePrefsState } from './simple-prefs-store'
 
 const MIN_GAP_MS = 2000
@@ -47,6 +52,13 @@ export function useBotRoutines(bot: Bot): readonly Automation[] | null {
     }
   }, [bot.hostId, bot.id, bots, changes])
   return routines
+}
+
+/** Call when this window has just made `bot`: it had no routines before, so whatever it sets up
+ *  from now on, even before Chi first opens it, gets a card. */
+export function startRoutineBaseline(bot: Bot): void {
+  const key = botRefKey(bot)
+  updateSimplePrefs((p) => withNewBotBaseline(p, key))
 }
 
 /** Cards for routines that are new or changed since the window first saw this bot. */

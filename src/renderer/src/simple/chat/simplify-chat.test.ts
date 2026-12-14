@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { BotCreateOfferRecord, NativeChatMessage } from '../orca'
-import { NEEDS_YOU_TEXT, simplifyChat, type CardReader } from './simplify-chat'
+import { handoverMessage } from './finish-on-claude'
+import {
+  NEEDS_YOU_TEXT,
+  lastTurnStartedByChi,
+  simplifyChat,
+  type CardReader
+} from './simplify-chat'
 
 let n = 0
 const msg = (
@@ -22,7 +28,7 @@ const text = (t: string) => ({ type: 'text' as const, text: t })
 const junk = <T>(value: unknown): T =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; the value only has to be present, its shape is never read.
   value as T
-const idle = { working: false, stuck: false }
+const idle = { working: false, stuck: false, waitingForOk: false }
 
 describe('simplifyChat', () => {
   it('keeps my messages and the bot’s words, drops everything else', () => {
@@ -74,9 +80,15 @@ describe('simplifyChat', () => {
   })
 
   it('adds a working line while busy and a stuck line when stuck', () => {
-    expect(simplifyChat([], { working: true, stuck: false })).toEqual([{ kind: 'working' }])
-    expect(simplifyChat([], { working: false, stuck: true })).toEqual([{ kind: 'stuck' }])
+    expect(simplifyChat([], { ...idle, working: true })).toEqual([{ kind: 'working' }])
+    expect(simplifyChat([], { ...idle, stuck: true })).toEqual([{ kind: 'stuck' }])
     expect(simplifyChat([], idle)).toEqual([])
+  })
+
+  it('says it is waiting for Chi, not working, while an OK card waits', () => {
+    expect(simplifyChat([], { ...idle, working: true, waitingForOk: true })).toEqual([
+      { kind: 'waiting-for-ok' }
+    ])
   })
 
   it('drops bot messages that have no words', () => {
@@ -154,8 +166,34 @@ describe('simplifyChat', () => {
         id: 'sys1',
         messageId: 'sys1',
         offer,
-        askedByChi: true
+        askedByChi: true,
+        firstInTurn: true
       })
+    })
+
+    it('marks only the first offer after a message as firstInTurn, and starts again on the next message', () => {
+      const second = text('OFFER 2')
+      const reader: CardReader = (block) =>
+        block === offerLine || block === second ? [junk({ kind: 'createOffer', value: offer })] : []
+      const items = simplifyChat(
+        [
+          msg('user', [text('make me two bots')]),
+          msg('system', [offerLine], { id: 's1' }),
+          msg('system', [second], { id: 's2' }),
+          msg('assistant', [offerLine, second], { id: 'a1' }),
+          msg('user', [text('and another')]),
+          msg('system', [second], { id: 's3' })
+        ],
+        idle,
+        reader
+      ).flatMap((i) => (i.kind === 'make-bot' ? [[i.id, i.firstInTurn]] : []))
+      expect(items).toEqual([
+        ['s1', true],
+        ['s2', false],
+        ['a1', false],
+        ['a1:1', false],
+        ['s3', true]
+      ])
     })
 
     const askedBy = (...before: NativeChatMessage[]) =>
@@ -188,6 +226,17 @@ describe('simplifyChat', () => {
       ).toMatchObject({ askedByChi: true })
     })
 
+    it('is not askedByChi in the turn a handover started (Chi did not type it)', () => {
+      const handover =
+        handoverMessage({
+          items: [{ kind: 'from-me', id: 'x', text: 'make a bot' }],
+          botName: 'Gig Bot',
+          fromBrain: 'DeepSeek · free',
+          lastTurnByChi: true
+        }) ?? ''
+      expect(askedBy(msg('user', [text(handover)]))).toMatchObject({ askedByChi: false })
+    })
+
     it('keeps any other card on the status line as needs-you', () => {
       const other = text('Connect?')
       const items = simplifyChat([msg('system', [other], { id: 'sys2' })], idle, (b) =>
@@ -195,5 +244,97 @@ describe('simplifyChat', () => {
       )
       expect(items).toEqual([{ kind: 'needs-you', id: 'sys2:0', text: NEEDS_YOU_TEXT }])
     })
+  })
+
+  describe('the handover to Claude', () => {
+    const handover = (fromBrain: string) =>
+      handoverMessage({
+        items: [
+          { kind: 'from-me', id: '1', text: 'List my gigs' },
+          { kind: 'from-bot', id: '2', text: 'You have three.' },
+          { kind: 'from-me', id: '3', text: 'Draft the timeline' }
+        ],
+        botName: 'Gig Bot',
+        fromBrain,
+        lastTurnByChi: true
+      }) ?? ''
+
+    it('is a quiet line, never a bubble from Chi, including when read back after a reload', () => {
+      const m = msg('user', [text(handover('DeepSeek · free'))], { id: 'h1' })
+      const items = simplifyChat([m, msg('assistant', [text('On it.')])], idle)
+      expect(items).toEqual([
+        { kind: 'handover', id: 'h1', fromBrain: 'DeepSeek' },
+        { kind: 'from-bot', id: expect.any(String), text: 'On it.' }
+      ])
+    })
+
+    it('recognises the handover from every brain label', () => {
+      for (const label of ['DeepSeek · free', 'Gemini · free', 'the free brain']) {
+        const items = simplifyChat([msg('user', [text(handover(label))], { id: 'h' })], idle)
+        expect(items).toEqual([
+          { kind: 'handover', id: 'h', fromBrain: label.replace(' · free', '') }
+        ])
+      }
+    })
+
+    it('leaves Chi’s own words that only mention moving alone', () => {
+      const items = simplifyChat([msg('user', [text('I’m moving house next week')])], idle)
+      expect(items.map((i) => i.kind)).toEqual(['from-me'])
+    })
+  })
+})
+
+describe('lastTurnStartedByChi', () => {
+  it('is true when Chi’s own message started the last turn, even with replies after it', () => {
+    expect(
+      lastTurnStartedByChi([msg('user', [text('hi')]), msg('assistant', [text('hello')])])
+    ).toBe(true)
+  })
+
+  it('is false when a routine, another bot or a relayed message started the last turn', () => {
+    const starters: Partial<NativeChatMessage>[] = [
+      { automationRun: junk({}) },
+      { from: junk({}) },
+      { asker: junk({}) }
+    ]
+    for (const extra of starters) {
+      expect(
+        lastTurnStartedByChi([
+          msg('user', [text('hi')]),
+          msg('user', [text('scheduled')], extra),
+          msg('assistant', [text('ran it')])
+        ])
+      ).toBe(false)
+    }
+  })
+
+  it('looks past a card answer, which is not a new turn', () => {
+    expect(
+      lastTurnStartedByChi([
+        msg('user', [text('hi')]),
+        msg('user', [text('ok')], { orcaNotice: 'card-answer' })
+      ])
+    ).toBe(true)
+  })
+
+  it('is false with nothing user-side, and false for a handover turn', () => {
+    expect(lastTurnStartedByChi([msg('assistant', [text('hello')])])).toBe(false)
+    const handover =
+      handoverMessage({
+        items: [{ kind: 'from-me', id: '1', text: 'go' }],
+        botName: 'B',
+        fromBrain: 'DeepSeek · free',
+        lastTurnByChi: true
+      }) ?? ''
+    expect(lastTurnStartedByChi([msg('user', [text(handover)])])).toBe(false)
+  })
+
+  it('ignores sub-agent rows', () => {
+    expect(
+      lastTurnStartedByChi([
+        msg('user', [text('hi')]),
+        msg('user', [text('sub prompt')], { agentId: 'x', automationRun: junk({}) })
+      ])
+    ).toBe(true)
   })
 })

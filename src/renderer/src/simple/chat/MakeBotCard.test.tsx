@@ -10,8 +10,13 @@ const orca = vi.hoisted(() => ({
   dismiss: vi.fn()
 }))
 
+const BOTS = vi.hoisted(() => [
+  { hostId: 'local', id: 'chief', name: 'Chief of Staff', avatarColor: '#ef4444', createdAt: 1 }
+])
+
 vi.mock('../orca', () => ({
-  useBots: () => [{ hostId: 'local', id: 'chief', name: 'Chief of Staff', avatarColor: '#ef4444' }],
+  useBots: () => BOTS,
+  readBots: () => BOTS,
   createBot: orca.createBot,
   deleteBot: orca.deleteBot,
   botRefKey: (ref: { hostId: string; id: string }) => `${ref.hostId}:${ref.id}`,
@@ -46,6 +51,7 @@ it('an offer Chi did not ask for shows Make it / No thanks and makes nothing wit
       cardId="m1"
       askedByChi={false}
       arrivedWhileOpen
+      firstInTurn
       proposer={proposer}
       onOpen={vi.fn()}
     />
@@ -71,6 +77,7 @@ it('an old offer Chi asked for, already in the history, still asks', async () =>
       cardId="m2"
       askedByChi
       arrivedWhileOpen={false}
+      firstInTurn
       proposer={proposer}
       onOpen={vi.fn()}
     />
@@ -78,6 +85,29 @@ it('an old offer Chi asked for, already in the history, still asks', async () =>
   await act(async () => {
     await Promise.resolve()
   })
+  // Chi asked for it, so the card doesn't say the bot "suggests" it.
+  expect(screen.getByText('Make Gig Timelines now?')).toBeTruthy()
+  expect(screen.queryByText(/suggests/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Make it' })).toBeTruthy()
+  expect(orca.createBot).not.toHaveBeenCalled()
+})
+
+it('a second offer in the same turn Chi started asks instead of making a second bot', async () => {
+  render(
+    <MakeBotCard
+      offer={{ ...offer, offerId: 'offer-second' }}
+      cardId="m4"
+      askedByChi
+      arrivedWhileOpen
+      firstInTurn={false}
+      proposer={proposer}
+      onOpen={vi.fn()}
+    />
+  )
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(screen.getByText('Make Gig Timelines now?')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Make it' })).toBeTruthy()
   expect(orca.createBot).not.toHaveBeenCalled()
 })
@@ -88,6 +118,7 @@ it('an offer Chi asked for that arrives while the chat is open is made once, wit
     cardId: 'm3',
     askedByChi: true,
     arrivedWhileOpen: true,
+    firstInTurn: true,
     proposer,
     onOpen: vi.fn()
   }

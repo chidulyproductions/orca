@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   arrivedSince,
   arrivedWhileOpen,
+  canUndoMade,
   makeBotMode,
   type MakeBotMode,
   type OfferStateKind
@@ -31,16 +32,18 @@ describe('makeBotMode', () => {
   it.each(cases)(
     'askedByChi %s, arrived while open %s, offer %s → %s',
     (askedByChi, arrivedWhileOpen, state, mode) => {
-      expect(makeBotMode({ askedByChi, arrivedWhileOpen, dismissed: false }, state)).toBe(mode)
+      expect(
+        makeBotMode({ askedByChi, arrivedWhileOpen, firstInTurn: true, dismissed: false }, state)
+      ).toBe(mode)
     }
   )
 
   it('an open offer Chi said No thanks to is never made and its card stays hidden', () => {
     for (const askedByChi of [true, false]) {
       for (const arrivedWhileOpen of [true, false]) {
-        expect(makeBotMode({ askedByChi, arrivedWhileOpen, dismissed: true }, 'open')).toBe(
-          'dismissed'
-        )
+        expect(
+          makeBotMode({ askedByChi, arrivedWhileOpen, firstInTurn: true, dismissed: true }, 'open')
+        ).toBe('dismissed')
       }
     }
   })
@@ -48,9 +51,37 @@ describe('makeBotMode', () => {
   it('makes a bot only in the one combination', () => {
     const makes = cases.filter(
       ([a, w, s]) =>
-        makeBotMode({ askedByChi: a, arrivedWhileOpen: w, dismissed: false }, s) === 'make-now'
+        makeBotMode(
+          { askedByChi: a, arrivedWhileOpen: w, firstInTurn: true, dismissed: false },
+          s
+        ) === 'make-now'
     )
     expect(makes).toEqual([[true, true, 'open', 'make-now']])
+  })
+
+  it('makes at most one bot per message Chi sends: a later offer in the same turn asks', () => {
+    expect(
+      makeBotMode(
+        { askedByChi: true, arrivedWhileOpen: true, firstInTurn: false, dismissed: false },
+        'open'
+      )
+    ).toBe('ask')
+  })
+})
+
+describe('canUndoMade', () => {
+  it('offers Undo only on a made line that arrived while this chat was open', () => {
+    expect(canUndoMade({ mode: 'made', arrivedWhileOpen: true })).toBe(true)
+  })
+
+  it('never offers Undo on an old made line (reopened later, or after switching bots)', () => {
+    expect(canUndoMade({ mode: 'made', arrivedWhileOpen: false })).toBe(false)
+  })
+
+  it('never offers Undo when nothing was made', () => {
+    for (const mode of ['make-now', 'ask', 'dismissed', 'removed', 'name-taken'] as const) {
+      expect(canUndoMade({ mode, arrivedWhileOpen: true })).toBe(false)
+    }
   })
 })
 

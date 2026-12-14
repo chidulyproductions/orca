@@ -5,16 +5,16 @@ import {
   botRefKey,
   cn,
   openBotChat,
-  updateBot,
   type Bot,
   type NativeChatBotKickoffView
 } from '../orca'
-import { BRAINS, brainUpdate, permissionFor } from '../brains'
+import { BRAINS } from '../brains'
 import { TOGGLE_ADVANCED_EVENT } from '../use-simple-prefs'
 import { reportSimpleError } from '../report-error'
 import { updateSimplePrefs } from '../simple-prefs-store'
 import { turnOffRoutine, useRoutineCards } from '../use-bot-routines'
 import { BotIcon } from '../BotIcon'
+import { switchBrain } from '../switch-brain'
 import { useBotSessionId, useSimpleChat } from '../use-simple-chat'
 import { handoverMessage, takeHandover } from './finish-on-claude'
 import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
@@ -130,9 +130,10 @@ function SimpleChatSession({
   }
   const [switching, setSwitching] = useState(false)
   const showLimit = chat.limit !== null && !waiting
-  // Pressing the button is itself the confirmation: no confirm dialog. The recap and Chi's last
-  // message go to Claude once, into the fresh chat the switch makes (sent by the effect below
-  // with the chat's own send, not submit: it isn't something Chi typed).
+  // Pressing the button is itself the confirmation: no confirm dialog. The handover (a recap, then
+  // what to do next) goes to Claude once, into the fresh chat the switch makes (sent by the effect
+  // below with the chat's own send, not submit: it isn't something Chi typed, and shows as a
+  // quiet line, not his bubble).
   const finishOnClaude = (): void => {
     const claude = BRAINS.find((b) => b.id === 'claude')
     if (!claude || switching) {
@@ -143,12 +144,14 @@ function SimpleChatSession({
     const text = handoverMessage({
       items: chat.items,
       botName: bot.name,
-      fromBrain: chat.limit?.brainLabel ?? 'the free brain'
+      fromBrain: chat.limit?.brainLabel ?? 'the free brain',
+      lastTurnByChi: chat.lastTurnByChi
     })
     if (text) {
       pendingHandover.set(key, { fromSession: sessionId, text })
     }
-    updateBot(bot, { ...brainUpdate(claude), permissionMode: permissionFor('claude') })
+    // Claude needs no rules file, so this switches straight away.
+    switchBrain(bot, claude, null)
       // The new chat exists right away, so the handover has somewhere to go.
       .then(() => openBotChat(bot))
       .catch((error: unknown) => {
@@ -361,6 +364,7 @@ function ChatItem({
           cardId={item.messageId}
           askedByChi={item.askedByChi}
           arrivedWhileOpen={arrived}
+          firstInTurn={item.firstInTurn}
           proposer={bot}
           onOpen={onSelectBot}
         />
@@ -372,8 +376,16 @@ function ChatItem({
           <OpenAdvancedButton />
         </div>
       )
+    case 'handover':
+      return (
+        <div className="text-sm text-muted-foreground" data-simple-handover>
+          Moved to Claude — {item.fromBrain} ran out for today.
+        </div>
+      )
     case 'working':
       return <div className="text-sm text-muted-foreground">Working on it…</div>
+    case 'waiting-for-ok':
+      return <div className="text-sm text-muted-foreground">Waiting for your OK</div>
     case 'stuck':
       return <div className="text-sm text-destructive">{bot.name} got stuck. Try asking again.</div>
   }
