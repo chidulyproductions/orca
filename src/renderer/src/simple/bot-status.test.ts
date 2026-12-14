@@ -53,6 +53,15 @@ describe('summaryPreview', () => {
       })
     ).toBe('See the venue page for times.')
   })
+  it('drops list dashes from a reply Orca has already flattened to one line', () => {
+    // Orca's status summary collapses newlines, so the markers arrive mid-line (seen live).
+    expect(summaryPreview({ lastAssistantMessage: '**Fruit list** - apples - pears' })).toBe(
+      'Fruit list · apples · pears'
+    )
+    expect(summaryPreview({ lastAssistantMessage: '- one * two + three' })).toBe(
+      'one · two · three'
+    )
+  })
   it('never shows Orca’s kickoff prompt as something Chi said', () => {
     expect(summaryPreview({ latestPrompt: 'Getting set up' })).toBeNull()
     expect(

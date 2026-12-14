@@ -4,12 +4,10 @@ import { BRAINS, type Brain } from './brains'
 import { OpenCodeAskBlocked } from './ensure-opencode-asks'
 import { switchBrain } from './switch-brain'
 
-const orca = vi.hoisted(() => ({
-  calls: [] as string[],
-  files: new Map<string, string>(),
-  writeOk: true,
-  readFails: false
-}))
+const orca = vi.hoisted(() => {
+  const calls: string[] = []
+  return { calls, files: new Map<string, string>(), writeOk: true, readFails: false }
+})
 
 vi.mock('./orca', () => ({
   readBotHomeFile: vi.fn(async (_home: unknown, path: string) => {

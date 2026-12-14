@@ -23,6 +23,8 @@ function oneLine(t: string | undefined): string {
       // [text](url) → text
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/\*\*|__|`/g, '')
+      // Orca's summary arrives already on one line, so later list markers sit mid-line.
+      .replace(/\s+[-*+]\s+/g, ' · ')
       .replace(/\s+/g, ' ')
       .trim()
   )
