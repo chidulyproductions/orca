@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { arrangeRoster } from './roster'
 import { coloursToSave, filterRoster, nextBotName } from './roster-tools'
+import { DEFAULT_PREFS } from './simple-prefs'
 
 const rb = (key: string, name: string, color = '#ef4444') => ({ key, name, color })
 
@@ -36,6 +38,27 @@ describe('coloursToSave', () => {
       { key: 'c', color: '#ef4444' },
       { key: 'd', color: '#eab308' }
     ])
+  })
+})
+
+describe('coloursToSave with the roster’s colours', () => {
+  it('saves several colourless bots the next unused rainbow colours, never all red', () => {
+    const inputs = [
+      { key: 'chief', name: 'Chief', createdAt: 1, avatarColor: '#ef4444' },
+      { key: 'a', name: 'A', createdAt: 2 },
+      { key: 'b', name: 'B', createdAt: 3, avatarColor: '#0ea5e9' },
+      { key: 'c', name: 'C', createdAt: 4, avatarColor: null }
+    ]
+    const roster = arrangeRoster(inputs, DEFAULT_PREFS)
+    const saved = coloursToSave(inputs, [...roster.pinned, ...roster.main, ...roster.hidden])
+    expect(saved).toEqual(
+      expect.arrayContaining([
+        { key: 'a', color: '#f97316' },
+        { key: 'b', color: '#eab308' },
+        { key: 'c', color: '#22c55e' }
+      ])
+    )
+    expect(saved).toHaveLength(3)
   })
 })
 

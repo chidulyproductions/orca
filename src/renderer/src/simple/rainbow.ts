@@ -25,8 +25,32 @@ export function nextRainbowColor(used: readonly (string | null | undefined)[]): 
   return RAINBOW.find((c) => counts.get(c) === fewest) ?? RAINBOW[0]
 }
 
-/** Bots Orca coloured outside the rainbow still show as rainbow, by list position. */
-export function displayColor(avatarColor: string | null | undefined, position: number): string {
-  const c = avatarColor?.toLowerCase()
-  return c && isRainbow(c) ? c : RAINBOW[position % RAINBOW.length]
+/** Each bot's rainbow colour. A bot's own rainbow colour is kept; a bot with none (made in
+ *  Advanced, by the CLI or by another bot) gets the next unused one, oldest bot first, counting
+ *  the colours already given out. Never by list position, which would make new bots all red. */
+export function rainbowColours(
+  bots: readonly { key: string; avatarColor?: string | null; createdAt: number }[]
+): Map<string, string> {
+  const own = (b: { avatarColor?: string | null }): string | null => {
+    const c = b.avatarColor?.toLowerCase()
+    return c && isRainbow(c) ? c : null
+  }
+  const colours = new Map<string, string>()
+  const used: string[] = []
+  for (const b of bots) {
+    const c = own(b)
+    if (c) {
+      colours.set(b.key, c)
+      used.push(c)
+    }
+  }
+  const colourless = bots
+    .filter((b) => own(b) === null)
+    .sort((a, b) => a.createdAt - b.createdAt || a.key.localeCompare(b.key))
+  for (const b of colourless) {
+    const c = nextRainbowColor(used)
+    colours.set(b.key, c)
+    used.push(c)
+  }
+  return colours
 }

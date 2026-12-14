@@ -74,3 +74,5 @@ export {
 } from '@/components/automations/hosts/automation-host-client'
 export type { Automation } from '../../../shared/automations/automation-definition'
 export { onBotsChanged } from '@/lib/bots-changed-window-event'
+export { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../../shared/bot-created-kickoff'
+export { readBots } from '@/lib/bot-catalog'

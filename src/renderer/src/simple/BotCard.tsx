@@ -20,10 +20,11 @@ import {
   type Bot
 } from './orca'
 import { BotIcon } from './BotIcon'
-import { BRAINS, brainUpdate, currentBrain, permissionFor, type Brain } from './brains'
-import { OpenCodeAskBlocked, ensureOpenCodeAsks } from './ensure-opencode-asks'
+import { BRAINS, currentBrain, type Brain } from './brains'
+import { OpenCodeAskBlocked } from './ensure-opencode-asks'
 import { RAINBOW } from './rainbow'
 import { reportSimpleError } from './report-error'
+import { switchBrain } from './switch-brain'
 
 function reportBrainSwitchError(error: unknown): void {
   if (error instanceof OpenCodeAskBlocked) {
@@ -97,17 +98,15 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
   const home = useBotHome(bot)
   // The brain waiting on "Switch … ? This starts a fresh chat."; null when no confirm is showing.
   const [confirming, setConfirming] = useState<Brain | null>(null)
-  const switchBrain = async (brain: Brain): Promise<void> => {
-    if (brain.agent === 'opencode') {
-      // OpenCode ignores Orca's 'ask' mode; without its own ask rules the bot would act unasked.
-      if (!home) {
-        throw new Error('The bot’s folder is not loaded yet')
-      }
-      await ensureOpenCodeAsks(home)
-    }
-    await updateBot(bot, { ...brainUpdate(brain), permissionMode: permissionFor(brain.agent) })
-    // updateBot doesn't move chatSessionId; open the new brain's fresh chat, as Orca's own switch does.
-    await openBotChat(bot).catch(reportSimpleError('open the new chat'))
+  // switchBrain writes OpenCode's ask rules first, or refuses; a failed open of the new chat is
+  // shown but doesn't undo the switch. Opening it is what Orca's own switch does.
+  const switchTo = (brain: Brain): void => {
+    switchBrain(bot, brain, home)
+      .then(
+        () => openBotChat(bot).catch(reportSimpleError('open the new chat')),
+        reportBrainSwitchError
+      )
+      .catch(reportSimpleError('change the brain'))
   }
   const inUse = currentBrain(bot)
   return (
@@ -121,7 +120,19 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
         onOpenChange(next)
       }}
     >
-      <DialogContent className="max-w-[420px]">
+      <DialogContent
+        className="max-w-[420px]"
+        onOpenAutoFocus={(event) => {
+          // Opened from the header, nothing is focused: the first key Chi types must not replace
+          // the bot's name. Only Rename (focusName) selects it, in the effect above.
+          if (!focusName) {
+            event.preventDefault()
+            if (event.currentTarget instanceof HTMLElement) {
+              event.currentTarget.focus()
+            }
+          }
+        }}
+      >
         <DialogHeader className="flex-row items-center">
           <span className="mr-3 flex">
             <BotIcon color={color} size={48} />
@@ -213,7 +224,7 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
                   const brain = confirming
                   setConfirming(null)
                   if (brain) {
-                    void switchBrain(brain).catch(reportBrainSwitchError)
+                    switchTo(brain)
                   }
                 }}
               >
@@ -228,7 +239,10 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
           value={bot.projectId ?? ''}
           onChange={(e) => {
             if (e.target.value === '__add__') {
-              addingFolder.current = { bot, from: field.projectId }
+              // The bot's own folder, not `field.projectId`, which is undefined until the host's
+              // project list loads: comparing with that would save the current folder (and clear
+              // its secret grants) when Chi cancels.
+              addingFolder.current = { bot, from: bot.projectId ?? undefined }
               field.addProject.handleOpenAddProject()
               return
             }

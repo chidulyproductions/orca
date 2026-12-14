@@ -124,6 +124,11 @@ export function SimpleRoster(p: Props): React.JSX.Element {
         </div>
       )}
       {p.main.map(row)}
+      {p.query.trim() && p.pinned.length === 0 && p.main.length === 0 && p.hidden.length === 0 && (
+        <div className="px-2 py-3 text-sm text-muted-foreground">
+          No bot called “{p.query.trim()}”
+        </div>
+      )}
       {p.hidden.length > 0 && (
         <>
           <div className="mt-4 px-2 text-xs text-muted-foreground">Hidden Bots</div>

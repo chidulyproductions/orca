@@ -35,4 +35,28 @@ describe('summaryPreview', () => {
     expect(summaryPreview(undefined)).toBeNull()
     expect(summaryPreview({ latestPrompt: '' })).toBeNull()
   })
+  it('shows plain words, not markdown', () => {
+    expect(summaryPreview({ lastAssistantMessage: 'I added **apples** and __pears__.' })).toBe(
+      'I added apples and pears.'
+    )
+    expect(summaryPreview({ lastAssistantMessage: 'Saved `harness-note.txt`.' })).toBe(
+      'Saved harness-note.txt.'
+    )
+    expect(
+      summaryPreview({
+        lastAssistantMessage: 'Your checklist:\n- Confirm load-in\n* Pack cables\n1. Soundcheck'
+      })
+    ).toBe('Your checklist: Confirm load-in Pack cables Soundcheck')
+    expect(
+      summaryPreview({
+        lastAssistantMessage: 'See [the venue page](https://example.com/v) for times.'
+      })
+    ).toBe('See the venue page for times.')
+  })
+  it('never shows Orca’s kickoff prompt as something Chi said', () => {
+    expect(summaryPreview({ latestPrompt: 'Getting set up' })).toBeNull()
+    expect(
+      summaryPreview({ latestPrompt: 'Orca: you were just created. Start your first-run setup.' })
+    ).toBeNull()
+  })
 })

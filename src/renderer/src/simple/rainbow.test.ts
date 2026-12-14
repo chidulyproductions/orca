@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RAINBOW, displayColor, nextRainbowColor } from './rainbow'
+import { RAINBOW, nextRainbowColor, rainbowColours } from './rainbow'
 
 describe('nextRainbowColor', () => {
   it('starts at red and walks the rainbow in order', () => {
@@ -19,13 +19,26 @@ describe('nextRainbowColor', () => {
   })
 })
 
-describe('displayColor', () => {
-  it("keeps a bot's own rainbow colour", () => {
-    expect(displayColor('#8b5cf6', 0)).toBe('#8b5cf6')
+describe('rainbowColours', () => {
+  it("keeps a bot's own rainbow colour, in any case", () => {
+    expect(rainbowColours([{ key: 'a', avatarColor: '#8B5CF6', createdAt: 0 }])).toEqual(
+      new Map([['a', '#8b5cf6']])
+    )
   })
 
-  it('maps missing or non-rainbow colours onto the rainbow by list position', () => {
-    expect(displayColor(null, 0)).toBe('#ef4444')
-    expect(displayColor('#123456', 9)).toBe('#f97316')
+  it('gives missing or non-rainbow colours the next unused rainbow colour, oldest first', () => {
+    expect(
+      rainbowColours([
+        { key: 'new', avatarColor: '#123456', createdAt: 9 },
+        { key: 'old', avatarColor: null, createdAt: 1 },
+        { key: 'red', avatarColor: '#ef4444', createdAt: 5 }
+      ])
+    ).toEqual(
+      new Map([
+        ['red', '#ef4444'],
+        ['old', '#f97316'],
+        ['new', '#eab308']
+      ])
+    )
   })
 })

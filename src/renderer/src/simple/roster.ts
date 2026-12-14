@@ -1,5 +1,5 @@
 import { sortBotsBySidebarOrder } from './orca'
-import { displayColor } from './rainbow'
+import { RAINBOW, rainbowColours } from './rainbow'
 import type { SimplePrefs } from './simple-prefs'
 
 export type RosterInput = {
@@ -15,11 +15,12 @@ export type Roster = { pinned: RosterBot[]; main: RosterBot[]; hidden: RosterBot
 export function arrangeRoster(bots: readonly RosterInput[], prefs: SimplePrefs): Roster {
   // Orca's own sidebar order, so the simple list and Advanced agree.
   const ordered = sortBotsBySidebarOrder(bots)
-  // Colour by overall position so a bot keeps its colour when pinned or hidden.
+  // Coloured over every bot, so a bot keeps its colour when pinned, hidden or moved.
+  const colours = rainbowColours(bots)
   const byKey = new Map(
-    ordered.map((b, i) => [
+    ordered.map((b) => [
       b.key,
-      { key: b.key, name: b.name, color: displayColor(b.avatarColor, i) }
+      { key: b.key, name: b.name, color: colours.get(b.key) ?? RAINBOW[0] }
     ])
   )
   const pinned = prefs.pinned.flatMap((k) => byKey.get(k) ?? [])
