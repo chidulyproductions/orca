@@ -48,14 +48,44 @@ describe('routineCards', () => {
     ])
   })
 
-  it('shows a changed routine again (renamed or paused)', () => {
+  it('shows a renamed routine again', () => {
     const cards = routineCards({
-      routines: [r('a', { name: 'Renamed' }), r('b', { enabled: false })],
+      routines: [r('a', { name: 'Renamed' })],
       botId: 'b1',
-      seen: [routineCardId(r('a')), routineCardId(r('b'))],
+      seen: [routineCardId(r('a'))],
       describe: describe_
     })
-    expect(cards.map((c) => c.routineId)).toEqual(['a', 'b'])
+    expect(cards.map((c) => c.routineId)).toEqual(['a'])
+  })
+
+  it('gives a paused routine no card, so it never claims to be "(on)"', () => {
+    const cards = routineCards({
+      routines: [r('b', { enabled: false })],
+      botId: 'b1',
+      seen: [routineCardId(r('b'))],
+      describe: describe_
+    })
+    expect(cards).toEqual([])
+  })
+
+  it('after Turn off, the paused routine and its old card id leave no card', () => {
+    const cards = routineCards({
+      routines: [r('b', { enabled: false })],
+      botId: 'b1',
+      seen: [routineCardId(r('b')), routineCardId(r('b', { enabled: false }))],
+      describe: describe_
+    })
+    expect(cards).toEqual([])
+  })
+
+  it('shows a routine again when it is switched back on as something new', () => {
+    const cards = routineCards({
+      routines: [r('b', { name: 'Renamed while paused' })],
+      botId: 'b1',
+      seen: [routineCardId(r('b')), routineCardId(r('b', { enabled: false }))],
+      describe: describe_
+    })
+    expect(cards.map((c) => c.routineId)).toEqual(['b'])
   })
 
   it('does not show a routine again when only updatedAt moved', () => {
@@ -101,8 +131,20 @@ describe('withRoutineBaseline', () => {
     expect(next.seenRoutines).toEqual([
       'x@1',
       routineCardId(r('a')),
-      routineCardId(r('b', { enabled: false }))
+      routineCardId(r('b', { enabled: false })),
+      routineCardId(r('b'))
     ])
+  })
+
+  it('a routine paused before the first look can be switched on later without a card', () => {
+    const next = withRoutineBaseline(prefs, 'k', [r('b', { enabled: false })])
+    const cards = routineCards({
+      routines: [r('b')],
+      botId: 'b1',
+      seen: next.seenRoutines,
+      describe: describe_
+    })
+    expect(cards).toEqual([])
   })
 
   it('after that, changes nothing (same object, so no prefs write)', () => {

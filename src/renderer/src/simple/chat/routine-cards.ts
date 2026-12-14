@@ -45,7 +45,7 @@ export function routineCards(input: {
   const describe = input.describe ?? formatAutomationSchedule
   const seen = new Set(input.seen)
   return input.routines.flatMap((r) =>
-    isRoutine(r) && r.bot?.botId === input.botId && !seen.has(routineCardId(r))
+    isRoutine(r) && r.enabled && r.bot?.botId === input.botId && !seen.has(routineCardId(r))
       ? [
           {
             id: routineCardId(r),
@@ -67,11 +67,13 @@ export function withRoutineBaseline<
   if (p.routineBaselines.includes(botKey)) {
     return p
   }
+  // A paused routine gets no card, but switching it on later must not look like a new routine:
+  // record its "on" id too.
+  const idsOf = (r: RoutineFacts): string[] =>
+    r.enabled ? [routineCardId(r)] : [routineCardId(r), routineCardId({ ...r, enabled: true })]
   return {
     ...p,
     routineBaselines: [...p.routineBaselines, botKey],
-    seenRoutines: [
-      ...new Set([...p.seenRoutines, ...routines.filter(isRoutine).map(routineCardId)])
-    ]
+    seenRoutines: [...new Set([...p.seenRoutines, ...routines.filter(isRoutine).flatMap(idsOf)])]
   }
 }
