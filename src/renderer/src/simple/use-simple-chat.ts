@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   agentSessionLatestFailureLine,
   botTarget,
+  getStructuredAgentSessionStatusFeed,
   openBotChat,
   useStructuredPromptResponseHold,
   useStructuredAgentSession,
   type Bot,
   type StructuredPromptItem
 } from './orca'
+import { currentBrain } from './brains'
+import { freeLimitHit } from './chat/free-limit'
 import { okCardOf, type OkCard } from './chat/ok-cards'
 import { simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
 import { reportSimpleError } from './report-error'
@@ -53,6 +56,21 @@ export function useBotSessionId(bot: Bot): {
   }
 }
 
+/** The status feed's usage-limit signal for this chat, read like use-bot-status.ts does. The
+ *  summary object itself is the snapshot (the feed stores a new one on every update). */
+function useUsageLimit(bot: Bot, sessionId: string): boolean {
+  const feed = getStructuredAgentSessionStatusFeed(botTarget(bot))
+  useEffect(() => feed.activate(), [feed])
+  const summary = useSyncExternalStore(
+    useCallback(
+      (onChange: () => void) => feed.subscribeSession(sessionId, onChange),
+      [feed, sessionId]
+    ),
+    () => feed.getSnapshot().get(sessionId)
+  )
+  return summary?.usageLimitContinue !== undefined
+}
+
 export function useSimpleChat(
   bot: Bot,
   sessionId: string
@@ -65,6 +83,10 @@ export function useSimpleChat(
   answer: (prompt: StructuredPromptItem, optionId: string) => void
   /** True while this card's answer is on its way; its buttons stay disabled. */
   holds: (prompt: StructuredPromptItem) => boolean
+  /** Set when a free brain is out of today's messages; the chat offers to finish on Claude. */
+  limit: { brainLabel: string } | null
+  /** Chi's last message text, for the handover. */
+  lastMessage: string | null
 } {
   // Mounted bare, as Orca's BotGroupSessionReader does: no chat-pane wrappers needed.
   const chat = useStructuredAgentSession({
@@ -78,10 +100,26 @@ export function useSimpleChat(
   // until the host retires the card, so a double-click can't answer twice.
   const hold = useStructuredPromptResponseHold(chat.respond)
   // A failed turn after the last good one, and nothing running now: the bot is stuck.
-  const stuck = !chat.isWorking && agentSessionLatestFailureLine(chat.journalItems).line !== null
+  const failure = chat.isWorking
+    ? null
+    : (agentSessionLatestFailureLine(chat.journalItems).line?.fact ?? null)
+  const stuck = failure !== null
+  const usageLimit = useUsageLimit(bot, sessionId)
+  const brain = currentBrain(bot)
+  const hit = freeLimitHit({
+    onFreeBrain: brain?.free === true,
+    failureKind: failure?.kind ?? null,
+    // The provider's own words, only when it sent text; never a stringified object.
+    failureText: typeof failure?.detail?.text === 'string' ? failure.detail.text : '',
+    usageLimit
+  })
   const items = useMemo(
     () => simplifyChat(chat.messages, { working: chat.isWorking, stuck }),
     [chat.messages, chat.isWorking, stuck]
+  )
+  const lastMessage = useMemo(
+    () => items.findLast((i) => i.kind === 'from-me')?.text ?? null,
+    [items]
   )
   const cards = useMemo(
     () => chat.prompts.map((prompt) => ({ card: okCardOf(prompt), prompt })),
@@ -93,6 +131,8 @@ export function useSimpleChat(
     cards,
     send: (text) => chat.send(text) !== false,
     holds: hold.holds,
+    limit: hit && brain ? { brainLabel: brain.label } : null,
+    lastMessage,
     answer: (prompt, optionId) => {
       void Promise.resolve(hold.respond(prompt, { kind: 'option', optionId }))
         .then((result) => {

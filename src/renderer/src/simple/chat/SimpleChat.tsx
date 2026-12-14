@@ -2,16 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BotItemMarkdown,
   NativeChatBotKickoffContext,
+  botRefKey,
   cn,
+  openBotChat,
+  updateBot,
   type Bot,
   type NativeChatBotKickoffView
 } from '../orca'
+import { BRAINS, brainUpdate, permissionFor } from '../brains'
 import { TOGGLE_ADVANCED_EVENT } from '../use-simple-prefs'
 import { reportSimpleError } from '../report-error'
 import { updateSimplePrefs } from '../simple-prefs-store'
 import { turnOffRoutine, useRoutineCards } from '../use-bot-routines'
 import { BotIcon } from '../BotIcon'
 import { useBotSessionId, useSimpleChat } from '../use-simple-chat'
+import { handoverMessage, takeHandover } from './finish-on-claude'
 import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
 import { MakeBotCard } from './MakeBotCard'
 import { RoutineCard } from './RoutineCard'
@@ -20,6 +25,9 @@ import type { SimpleChatItem } from './simplify-chat'
 
 // A constant, not inline JSX text: the apostrophe trips react/no-unescaped-entities.
 const COULDNT_OPEN = "Couldn't open this chat."
+
+// Module level: survives SimpleChatSession re-keying on the new chat id the brain switch makes.
+const pendingHandover = new Map<string, { fromSession: string; text: string }>()
 
 type Props = {
   bot: Bot
@@ -115,6 +123,47 @@ function SimpleChatSession({
     }),
     [bot, sessionId, chatSend]
   )
+  // "Wait till tomorrow" hides the limit card; it comes back if the bot is asked and fails again.
+  const [waiting, setWaiting] = useState(false)
+  if (waiting && !chat.limit) {
+    setWaiting(false)
+  }
+  const [switching, setSwitching] = useState(false)
+  const showLimit = chat.limit !== null && !waiting
+  // Pressing the button is itself the confirmation: no confirm dialog. The recap and Chi's last
+  // message go to Claude once, into the fresh chat the switch makes (sent by the effect below
+  // with the chat's own send, not submit: it isn't something Chi typed).
+  const finishOnClaude = (): void => {
+    const claude = BRAINS.find((b) => b.id === 'claude')
+    if (!claude || switching) {
+      return
+    }
+    setSwitching(true)
+    const key = botRefKey(bot)
+    const text = handoverMessage({
+      items: chat.items,
+      botName: bot.name,
+      fromBrain: chat.limit?.brainLabel ?? 'the free brain'
+    })
+    if (text) {
+      pendingHandover.set(key, { fromSession: sessionId, text })
+    }
+    updateBot(bot, { ...brainUpdate(claude), permissionMode: permissionFor('claude') })
+      // The new chat exists right away, so the handover has somewhere to go.
+      .then(() => openBotChat(bot))
+      .catch((error: unknown) => {
+        pendingHandover.delete(key)
+        setSwitching(false)
+        reportSimpleError('switch to Claude')(error)
+      })
+  }
+  useEffect(() => {
+    const key = botRefKey(bot)
+    const text = takeHandover(pendingHandover.get(key), sessionId)
+    if (text && chat.send(text)) {
+      pendingHandover.delete(key)
+    }
+  }, [bot, sessionId, chat])
   const [draft, setDraft] = useState('')
   const [shown, setShown] = useState<string | null>(null)
   const end = useRef<HTMLDivElement>(null)
@@ -139,7 +188,7 @@ function SimpleChatSession({
   }
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
-  }, [chat.items, chat.cards, routineCardsShown])
+  }, [chat.items, chat.cards, routineCardsShown, showLimit])
   // A message that didn't go stays in the box with a visible reason, never silently (CEO review).
   const [notSent, setNotSent] = useState(false)
   const submit = (): void => {
@@ -158,23 +207,54 @@ function SimpleChatSession({
     <NativeChatBotKickoffContext.Provider value={kickoff}>
       <div className="scrollbar-sleek flex-1 overflow-y-auto px-6 py-5">
         <div className="mx-auto flex max-w-[720px] flex-col gap-3">
-          {chat.items.map((item) => (
-            <ChatItem
-              key={'id' in item ? item.id : item.kind}
-              item={item}
-              bot={bot}
-              arrived={
-                item.kind === 'make-bot' &&
-                arrivedWhileOpen({
-                  rowArrived: arrived.has(item.id),
-                  offeredAt: item.offer.offeredAt,
-                  openedAt,
-                  sentHere
-                })
-              }
-              onSelectBot={onSelectBot}
-            />
-          ))}
+          {chat.items
+            // The limit card takes the place of the "got stuck" line.
+            .filter((item) => !(showLimit && item.kind === 'stuck'))
+            .map((item) => (
+              <ChatItem
+                key={'id' in item ? item.id : item.kind}
+                item={item}
+                bot={bot}
+                arrived={
+                  item.kind === 'make-bot' &&
+                  arrivedWhileOpen({
+                    rowArrived: arrived.has(item.id),
+                    offeredAt: item.offer.offeredAt,
+                    openedAt,
+                    sentHere
+                  })
+                }
+                onSelectBot={onSelectBot}
+              />
+            ))}
+          {chat.limit && showLimit && (
+            <div className="rounded-2xl border bg-card p-4" data-simple-limit-card>
+              <div className="text-[15px] font-medium">
+                {bot.name} used up today’s free {chat.limit.brainLabel.replace(' · free', '')}{' '}
+                messages. Finish on Claude?
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground">
+                Claude starts a fresh chat with a short recap and your last message.
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  disabled={switching}
+                  onClick={finishOnClaude}
+                  className="rounded-full bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+                >
+                  Finish on Claude
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWaiting(true)}
+                  className="rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent"
+                >
+                  Wait till tomorrow
+                </button>
+              </div>
+            </div>
+          )}
           {chat.cards.map(({ card, prompt }) => (
             <div key={card.id} className="rounded-2xl border bg-card p-4" data-simple-ok-card>
               <div className="text-[15px] font-medium">{card.text}</div>
