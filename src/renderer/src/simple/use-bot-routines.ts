@@ -3,6 +3,7 @@ import {
   botRefKey,
   getAutomationTargetFromHostId,
   listAutomationsForTarget,
+  onBotsChanged,
   updateAutomationForTarget,
   useBots,
   type Automation,
@@ -13,12 +14,18 @@ import { updateSimplePrefs, useSimplePrefsState } from './simple-prefs-store'
 
 const MIN_GAP_MS = 2000
 
-/** The bot's routines. Re-read when Orca's bot list changes (that includes routine changes), but at
- *  most once every 2 s: the list can change several times a second while bots work. */
+/** The bot's routines. Re-read when Orca says this host's routines changed, but at most once every
+ *  2 s: the list can change several times a second while bots work. The bot list alone isn't
+ *  enough: a new routine leaves the Bot records equal, so `useBots()` keeps its identity. */
 export function useBotRoutines(bot: Bot): readonly Automation[] | null {
   const bots = useBots()
   const [routines, setRoutines] = useState<readonly Automation[] | null>(null)
   const lastRead = useRef(0)
+  const [changes, setChanges] = useState(0)
+  useEffect(
+    () => onBotsChanged(() => setChanges((n) => n + 1), bot.hostId, { kinds: ['automations'] }),
+    [bot.hostId]
+  )
   useEffect(() => {
     let live = true
     const wait = Math.max(0, lastRead.current + MIN_GAP_MS - Date.now())
@@ -38,7 +45,7 @@ export function useBotRoutines(bot: Bot): readonly Automation[] | null {
       live = false
       clearTimeout(timer)
     }
-  }, [bot.hostId, bot.id, bots])
+  }, [bot.hostId, bot.id, bots, changes])
   return routines
 }
 

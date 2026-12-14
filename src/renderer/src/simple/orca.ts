@@ -58,3 +58,4 @@ export {
   updateAutomationForTarget
 } from '@/components/automations/hosts/automation-host-client'
 export type { Automation } from '../../../shared/automations/automation-definition'
+export { onBotsChanged } from '@/lib/bots-changed-window-event'
