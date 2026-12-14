@@ -52,3 +52,9 @@ export {
   NativeChatBotKickoffContext,
   type NativeChatBotKickoffView
 } from '@/components/native-chat/native-chat-bot-kickoff-view'
+export {
+  getAutomationTargetFromHostId,
+  listAutomationsForTarget,
+  updateAutomationForTarget
+} from '@/components/automations/hosts/automation-host-client'
+export type { Automation } from '../../../shared/automations/automation-definition'

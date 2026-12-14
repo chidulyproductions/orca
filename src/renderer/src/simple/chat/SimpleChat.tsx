@@ -7,10 +7,15 @@ import {
   type NativeChatBotKickoffView
 } from '../orca'
 import { TOGGLE_ADVANCED_EVENT } from '../use-simple-prefs'
+import { reportSimpleError } from '../report-error'
+import { updateSimplePrefs } from '../simple-prefs-store'
+import { turnOffRoutine, useRoutineCards } from '../use-bot-routines'
 import { BotIcon } from '../BotIcon'
 import { useBotSessionId, useSimpleChat } from '../use-simple-chat'
 import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
 import { MakeBotCard } from './MakeBotCard'
+import { RoutineCard } from './RoutineCard'
+import { routineCardId, type RoutineCardData } from './routine-cards'
 import type { SimpleChatItem } from './simplify-chat'
 
 // A constant, not inline JSX text: the apostrophe trips react/no-unescaped-entities.
@@ -113,9 +118,28 @@ function SimpleChatSession({
   const [draft, setDraft] = useState('')
   const [shown, setShown] = useState<string | null>(null)
   const end = useRef<HTMLDivElement>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
+  const { cards: routineCardsShown, routines } = useRoutineCards(bot)
+  const seen = (id: string): void =>
+    updateSimplePrefs((p) => ({ ...p, seenRoutines: [...new Set([...p.seenRoutines, id])] }))
+  const change = (card: RoutineCardData): void => {
+    seen(card.id)
+    setDraft(`Change the routine “${card.name}”: `)
+    composer.current?.focus()
+  }
+  const turnOff = (card: RoutineCardData): void => {
+    turnOffRoutine(bot, routines, card.routineId)
+      .then((paused) => {
+        // Pausing changes `enabled`, so the paused routine has a new card id: mark both seen, or
+        // it would come back as a "new" card.
+        seen(card.id)
+        seen(routineCardId(paused))
+      })
+      .catch(reportSimpleError('turn off the routine'))
+  }
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
-  }, [chat.items, chat.cards])
+  }, [chat.items, chat.cards, routineCardsShown])
   // A message that didn't go stays in the box with a visible reason, never silently (CEO review).
   const [notSent, setNotSent] = useState(false)
   const submit = (): void => {
@@ -187,11 +211,21 @@ function SimpleChatSession({
               </div>
             </div>
           ))}
+          {routineCardsShown.map((card) => (
+            <RoutineCard
+              key={card.id}
+              card={card}
+              onGotIt={() => seen(card.id)}
+              onChange={() => change(card)}
+              onTurnOff={() => turnOff(card)}
+            />
+          ))}
           <div ref={end} />
         </div>
       </div>
       <div className="shrink-0 px-6 pb-5">
         <textarea
+          ref={composer}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
