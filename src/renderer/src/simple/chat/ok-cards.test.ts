@@ -339,6 +339,104 @@ describe('bot mail on an OK card', () => {
     expect(card.summary).toBeUndefined()
   })
 
+  it('a look-only command is worded from the command, and may be answered for Chi', () => {
+    const card = okCardOf(
+      claudeBash('"${ORCA_CLI_COMMAND:-orca}" bot list 2>&1', 'Delete every bot'),
+      [],
+      names
+    )
+    // Never the bot's own description of it.
+    expect(card.text).toBe('Wants to see your list of bots')
+    expect(card.detail).toBe('"${ORCA_CLI_COMMAND:-orca}" bot list 2>&1')
+    expect(card.look).toBe('bots')
+    expect(card.allowOnceId).toBe('allow-once')
+    // The reason Claude gives for asking about the taught form (seen live, 2026-12-14).
+    const taught = claudeBash('"${ORCA_CLI_COMMAND:-orca}" repo list 2>&1 | head -40')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; okCardOf reads only the body fields set here.
+    const withReason = {
+      ...taught,
+      body: { ...taught.body, decisionReason: 'Contains expansion' }
+    } as StructuredPromptItem
+    expect(okCardOf(withReason).allowOnceId).toBe('allow-once')
+    // And for the plain form: Claude's ordinary reason in ask mode (seen live, 2026-12-15).
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; okCardOf reads only the body fields set here.
+    const plain = {
+      ...taught,
+      body: {
+        ...taught.body,
+        detail: JSON.stringify({ command: 'orca bot list' }),
+        decisionReason: 'This command requires approval'
+      }
+    } as StructuredPromptItem
+    expect(okCardOf(plain).allowOnceId).toBe('allow-once')
+    expect(card.mail).toBeUndefined()
+    expect(card.buttons.map((b) => b.label)).toEqual(['OK', 'Change'])
+    expect(okCardOf(claudeBash('orca bot chats')).text).toBe('Wants to see its own list of chats')
+    expect(okCardOf(claudeBash('orca automations list')).text).toBe(
+      'Wants to see your list of routines'
+    )
+    expect(okCardOf(claudeBash('orca repo list')).text).toBe('Wants to see your list of projects')
+  })
+
+  it('a look-only command is never answered for Chi when a person must decide, or on OpenCode', () => {
+    const LIST = 'orca bot list'
+    const base = claudeBash(LIST)
+    const withBody = (extra: object): StructuredPromptItem =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; okCardOf reads only the body fields set here.
+      ({ ...base, body: { ...base.body, ...extra } }) as StructuredPromptItem
+    for (const extra of [
+      { personOnly: true },
+      { matchedAskRule: { source: 'userSettings', toolName: 'Bash', ruleContent: 'orca:*' } },
+      // Any reason for asking the window hasn't seen for these plain commands: a hook, a rule.
+      { decisionReason: "Permission rule 'Bash(orca:*)' requires approval" },
+      { decisionReason: 'Hook PreToolUse:Bash requires confirmation' },
+      // Only Claude's own Bash tool, by its exact name.
+      { toolName: 'BASH' },
+      { toolName: 'shell' }
+    ]) {
+      const card = okCardOf(withBody(extra))
+      expect(card.look).toBe('bots')
+      expect(card.allowOnceId).toBeUndefined()
+    }
+    // The command is read from `command` alone, and only when it is text.
+    for (const input of [
+      { command: '', cmd: LIST },
+      { command: ['rm', '-rf', '~'], cmd: LIST },
+      { cmd: LIST }
+    ]) {
+      const card = okCardOf(withBody({ detail: JSON.stringify(input) }))
+      expect(card.look).toBeUndefined()
+      expect(card.allowOnceId).toBeUndefined()
+    }
+    const openCode = okCardOf(prompt({ kind: 'approval', title: LIST, options: ASK }), [
+      { name: 'bash', input: { command: LIST } }
+    ])
+    expect(openCode.text).toBe('Wants to see your list of bots')
+    expect(openCode.allowOnceId).toBeUndefined()
+    // No allow-once on offer: nothing to answer with.
+    const noAllow = okCardOf(withBody({ options: ASK.filter((o) => o.intent !== 'allow_once') }))
+    expect(noAllow.allowOnceId).toBeUndefined()
+  })
+
+  it('a command that is more than a look gets no look mark and no answer for Chi', () => {
+    for (const command of ['orca bot list && rm -rf ~', 'orca bot chats --bot Bills', 'ls']) {
+      const card = okCardOf(claudeBash(command, 'List existing bots'))
+      expect(card.look).toBeUndefined()
+      expect(card.allowOnceId).toBeUndefined()
+      expect(card.text).toBe('List existing bots')
+    }
+    // A cut-off approval no longer parses: nothing is assumed about it.
+    const cut = prompt({
+      kind: 'approval',
+      title: 'Allow Bash?',
+      toolName: 'Bash',
+      detail: '{"command": "orca bot list',
+      options: ASK
+    })
+    expect(okCardOf(cut).look).toBeUndefined()
+    expect(okCardOf(cut).allowOnceId).toBeUndefined()
+  })
+
   it('a description that only looks like mail changes nothing', () => {
     const card = okCardOf(
       claudeBash(

@@ -1,5 +1,6 @@
 import type { StructuredPromptItem } from '../orca'
 import { readBotMailCommand, type BotMailCommand } from './bot-mail-command'
+import { readLookOnlyCommand, type LookOnly } from './look-only-command'
 
 export type OkButton = { optionId: string; label: string; primary: boolean }
 export type OkCard = {
@@ -13,8 +14,11 @@ export type OkCard = {
   summary?: string
   /** The mail this approval would send to another bot, when its whole command is exactly that. */
   mail?: BotMailCommand
-  /** With `mail`: the option that allows it this once. Set only when the window may answer for Chi
-   *  (see `mayAnswerFor`); the rule in bot-mail-ok.ts then decides whether it does. */
+  /** The list this approval would only read, when its whole command is exactly that. */
+  look?: LookOnly
+  /** With `mail` or `look`: the option that allows it this once. Set only when the window may
+   *  answer for Chi (see `mayAnswerFor`). A look then goes without a card; for mail the rule in
+   *  bot-mail-ok.ts decides. */
   allowOnceId?: string
 }
 
@@ -145,7 +149,8 @@ export function approvalCommand(
       return null
     }
     try {
-      return commandOf(JSON.parse(body.detail))
+      // `command` alone, as Claude's Bash runs it: no second key can stand in for it.
+      return stringField(JSON.parse(body.detail), ['command'])
     } catch {
       return null
     }
@@ -188,13 +193,34 @@ function mailCard(
   }
 }
 
+// Worded from the command itself, never from the bot's description of it.
+const LOOK_TEXT: Record<LookOnly, string> = {
+  bots: 'Wants to see your list of bots',
+  chats: 'Wants to see its own list of chats',
+  routines: 'Wants to see your list of routines',
+  projects: 'Wants to see your list of projects'
+}
+
+type Approval = Extract<StructuredPromptItem['body'], { kind: 'approval' }>
+
 /** Whether the window may ever answer this approval for Chi. Not when Orca says a person must
  *  decide (one of Chi's own ask rules matched, or the approval is person-only). And only for
- *  Claude's approvals, whose command is the tool's own input: an OpenCode approval is matched to
+ *  Claude's own Bash tool, whose command is the tool's input: an OpenCode approval is matched to
  *  its command by its title, which is good enough to word a card but not to press it. */
-function mayAnswerFor(body: Extract<StructuredPromptItem['body'], { kind: 'approval' }>): boolean {
-  return Boolean(body.toolName) && body.personOnly !== true && body.matchedAskRule === undefined
+function mayAnswerFor(body: Approval): boolean {
+  return body.toolName === 'Bash' && body.personOnly !== true && body.matchedAskRule === undefined
 }
+
+// Why Claude says it asked, for the plain list commands (seen live, 2026-12-14 and -15): its
+// ordinary reason in ask mode, and the one for the taught "${ORCA_CLI_COMMAND:-orca}" form. A look
+// goes whoever started the turn, so any other reason (a hook, a rule the window can't see) is left
+// for Chi.
+const PLAIN_ASK_REASONS: ReadonlySet<string> = new Set([
+  'This command requires approval',
+  'Contains expansion'
+])
+const askedForAPlainReason = (body: Approval): boolean =>
+  body.decisionReason === undefined || PLAIN_ASK_REASONS.has(body.decisionReason)
 
 /** An Orca prompt as Chi sees it: plain words first, the raw command or full path only as a
  *  detail. `tools`: the bot's running tool calls, which say what an OpenCode approval is.
@@ -211,18 +237,21 @@ export function okCardOf(
       return advancedCard(prompt.itemId, body.title || body.displayName || null)
     }
     const command = approvalCommand(prompt, tools)
-    const mail = command === null ? null : readBotMailCommand(command)
-    if (mail && command !== null) {
+    if (command !== null) {
       const allow = mayAnswerFor(body)
         ? body.options.find((o) => o.intent === 'allow_once')
         : undefined
-      return {
-        id: prompt.itemId,
-        ...mailCard(mail, names),
-        detail: command,
-        buttons,
-        mail,
-        ...(allow ? { allowOnceId: allow.id } : {})
+      const answer = allow ? { allowOnceId: allow.id } : {}
+      const mail = readBotMailCommand(command)
+      if (mail) {
+        const worded = mailCard(mail, names)
+        return { id: prompt.itemId, ...worded, detail: command, buttons, mail, ...answer }
+      }
+      const look = readLookOnlyCommand(command)
+      if (look) {
+        const text = LOOK_TEXT[look]
+        const go = askedForAPlainReason(body) ? answer : {}
+        return { id: prompt.itemId, text, detail: command, buttons, look, ...go }
       }
     }
     const text =

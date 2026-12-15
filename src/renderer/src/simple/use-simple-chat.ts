@@ -14,6 +14,7 @@ import {
 import { currentBrain } from './brains'
 import { freeLimitHit } from './chat/free-limit'
 import { mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
+import { noPressAnswer } from './chat/no-press'
 import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
 import { approvalTurnByChi } from './chat/turn-by-chi'
@@ -99,8 +100,9 @@ export function useSimpleChat(
   items: SimpleChatItem[]
   /** The history's first read has come back (Orca's own 'ready'); before then `items` is empty. */
   historyLoaded: boolean
-  /** The cards Chi has to answer. Mail to another bot that needs no press (design §4, "Bots
-   *  talking to each other") is answered here and never listed, unless that answer didn't go. */
+  /** The cards Chi has to answer. What needs no press (design §4: mail under "Bots talking to each
+   *  other", a list under "Looking without asking") is answered here and never listed, unless that
+   *  answer didn't go. */
   cards: { card: OkCard; prompt: StructuredPromptItem }[]
   send: (text: string) => boolean
   answer: (prompt: StructuredPromptItem, optionId: string) => void
@@ -163,22 +165,22 @@ export function useSimpleChat(
       const card = okCardOf(prompt, tools, names)
       // A card that comes back at a new revision is a new ask.
       const key = `${prompt.itemId}:${prompt.revision}`
-      const flows =
-        caughtUp &&
-        card.mail !== undefined &&
-        card.allowOnceId !== undefined &&
-        mailFlowsWithoutOk(card.mail, {
-          ...who,
-          sessionId,
-          received,
-          turnByChi: approvalTurnByChi(prompt, journal, submissions)
-        }) &&
-        (card.mail.kind !== 'reply' || mayAnswerRequest(sessionId, card.mail.messageId, key))
-      // Answered for Chi only with the approval's own allow-once.
-      return { card, prompt, key, flowsWith: flows ? (card.allowOnceId ?? null) : null }
+      const flowsWith = noPressAnswer(
+        card,
+        caughtUp,
+        (mail) =>
+          mailFlowsWithoutOk(mail, {
+            ...who,
+            sessionId,
+            received,
+            turnByChi: approvalTurnByChi(prompt, journal, submissions)
+          }) &&
+          (mail.kind !== 'reply' || mayAnswerRequest(sessionId, mail.messageId, key))
+      )
+      return { card, prompt, key, flowsWith }
     })
   }, [chat.prompts, journal, submissions, caughtUp, sessionId, bot.id, bot.hostId, bots, received])
-  // Mail that needs no press is answered once, here. One that didn't go (refused, failed, or still
+  // What needs no press is answered once, here. One that didn't go (refused, failed, or still
   // waiting after a while) comes back as an ordinary card, so nothing is ever stuck behind a card
   // Chi can't see.
   const [notSent, setNotSent] = useState<ReadonlySet<string>>(() => new Set())
