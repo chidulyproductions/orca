@@ -9,7 +9,6 @@ import {
   type NativeChatBotKickoffView
 } from '../orca'
 import { BRAINS } from '../brains'
-import { TOGGLE_ADVANCED_EVENT } from '../use-simple-prefs'
 import { reportSimpleError } from '../report-error'
 import { updateSimplePrefs } from '../simple-prefs-store'
 import { turnOffRoutine, useRoutineCards } from '../use-bot-routines'
@@ -20,6 +19,7 @@ import { handoverMessage, takeHandover } from './finish-on-claude'
 import { offerRecap, pendingHandover } from './switch-recap'
 import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
 import { MakeBotCard } from './MakeBotCard'
+import { OpenAdvancedButton } from './OpenAdvancedButton'
 import { RoutineCard } from './RoutineCard'
 import { routineCardId, type RoutineCardData } from './routine-cards'
 import type { SimpleChatItem } from './simplify-chat'
@@ -392,6 +392,12 @@ function ChatItem({
           {item.text}
         </div>
       )
+    case 'notes':
+      return (
+        <div className="whitespace-pre-line text-sm text-muted-foreground" data-simple-notes>
+          {item.lines.join('\n')}
+        </div>
+      )
     case 'needs-you':
       return (
         <div className="rounded-2xl border bg-card p-4" data-simple-ok-card>
@@ -414,16 +420,4 @@ function ChatItem({
     case 'stuck':
       return <div className="text-sm text-destructive">{bot.name} got stuck. Try asking again.</div>
   }
-}
-
-function OpenAdvancedButton(): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      onClick={() => window.dispatchEvent(new Event(TOGGLE_ADVANCED_EVENT))}
-      className="mt-3 rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent"
-    >
-      Open Advanced
-    </button>
-  )
 }

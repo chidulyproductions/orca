@@ -84,4 +84,8 @@ export { onBotsChanged } from '@/lib/bots-changed-window-event'
 export { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../../shared/bot-created-kickoff'
 export { readBots } from '@/lib/bot-catalog'
 export { botRequestCardText } from '../../../shared/bots/bot-request-card'
+export {
+  botMemoryUpdatedRows,
+  type BotMemoryUpdatedNote
+} from '../../../shared/bots/bot-memory-updated-note'
 export { isQuietBotResult, stripQuietBotMarker } from '../../../shared/bot-quiet-result'

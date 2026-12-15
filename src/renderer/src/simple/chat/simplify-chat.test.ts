@@ -400,6 +400,41 @@ describe('bots talking to each other', () => {
     ).toBe(false)
   })
 
+  it('shows a saved note as a quiet line, not "can’t show yet"', () => {
+    const saved = {
+      botId: 'b',
+      added: ['Favourite tea is oolong.'],
+      removed: [],
+      topics: [],
+      otherChanges: 0
+    }
+    const line = {
+      ...text('Memory updated · 1 added'),
+      ...junk<object>({ botMemoryUpdated: saved })
+    }
+    const reply = msg('assistant', [text('Saved.')], { id: 'a1' })
+    const receipt = msg('system', [line], { id: 'sys1' })
+    const reader: CardReader = (block) =>
+      'botMemoryUpdated' in block ? [{ kind: 'memoryUpdated', value: saved }] : []
+    expect(simplifyChat([reply, receipt], idle, reader)).toEqual([
+      { kind: 'from-bot', id: 'a1', text: 'Saved.' },
+      { kind: 'notes', id: 'sys1:0:notes:0', lines: ['Remembered: Favourite tea is oolong.'] }
+    ])
+  })
+
+  it('still says "can’t show yet" for a card it can’t draw that rides with a saved note', () => {
+    const saved = { botId: 'b', added: ['a'], removed: [], topics: [], otherChanges: 0 }
+    const line = text('Memory updated')
+    const reader: CardReader = (block) =>
+      block === line
+        ? [{ kind: 'memoryUpdated', value: saved }, junk({ kind: 'connectorOffer' })]
+        : []
+    const kinds = simplifyChat([msg('system', [line], { id: 's' })], idle, reader).map(
+      (i) => i.kind
+    )
+    expect(kinds).toEqual(['notes', 'needs-you'])
+  })
+
   it('shows what this bot asked another bot as Orca’s own line, not "can’t show yet"', () => {
     const request = {
       toBotId: 'b2',

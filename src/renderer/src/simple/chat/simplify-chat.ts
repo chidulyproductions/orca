@@ -11,6 +11,7 @@ import {
 } from '../orca'
 import { botMailText } from './bot-mail-text'
 import { readHandover } from './finish-on-claude'
+import { notesLines } from './notes-lines'
 
 export type SimpleChatItem =
   | { kind: 'from-me'; id: string; text: string }
@@ -32,6 +33,8 @@ export type SimpleChatItem =
   | { kind: 'from-other-bot'; id: string; botName: string | null; text: string }
   /** What this bot asked of, or handed to, another bot: Orca's own line for its request card. */
   | { kind: 'to-other-bot'; id: string; text: string }
+  /** What the bot saved to, or dropped from, its notes this turn: already done, so a quiet line. */
+  | { kind: 'notes'; id: string; lines: string[] }
   /** An Orca bot card (connector offer, Google setup…) the simple window can't draw. */
   | { kind: 'needs-you'; id: string; text: string }
   /** The recap sent to Claude when a free brain ran out: Chi didn't type it, so it is a quiet line. */
@@ -42,6 +45,9 @@ export type SimpleChatItem =
   | { kind: 'stuck' }
 
 export const NEEDS_YOU_TEXT = "This bot needs something the simple window can't show yet."
+
+// The Orca cards the simple window draws itself; any other kind says "can't show yet".
+const DRAWN: ReadonlySet<string> = new Set(['createOffer', 'botRequest', 'memoryUpdated'])
 
 /** Reads the Orca bot cards a status line carries; injectable so tests need no real payloads. */
 export type CardReader = (block: NativeChatBotCardBlock) => readonly NativeChatBlockBotCard[]
@@ -182,6 +188,12 @@ export function simplifyChat(
               id: `${m.id}:${index}:to:${n}`,
               text: botRequestCardText(card.value)
             })
+          } else if (card.kind === 'memoryUpdated') {
+            items.push({
+              kind: 'notes',
+              id: `${m.id}:${index}:notes:${n}`,
+              lines: notesLines(card.value)
+            })
           } else if (card.kind === 'createOffer') {
             items.push({
               kind: 'make-bot',
@@ -196,7 +208,7 @@ export function simplifyChat(
             break
           }
         }
-        if (cards.some((c) => c.kind !== 'createOffer' && c.kind !== 'botRequest')) {
+        if (cards.some((c) => !DRAWN.has(c.kind))) {
           items.push({ kind: 'needs-you', id: `${m.id}:${index}`, text: NEEDS_YOU_TEXT })
         }
       })
