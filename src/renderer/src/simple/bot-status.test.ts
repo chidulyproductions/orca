@@ -37,12 +37,12 @@ describe('summaryPreview', () => {
         latestPrompt:
           'I’ve switched this bot’s brain from Claude to DeepSeek. Here’s where we were: Me: hi'
       })
-    ).toBe('Catching up on its new brain…')
+    ).toBe('Switched to a new brain')
     expect(
       summaryPreview({
         latestPrompt: 'I’m moving this over from DeepSeek, which ran out for today. Here’s where'
       })
-    ).toBe('Catching up on its new brain…')
+    ).toBe('Switched to a new brain')
   })
   it('is null with nothing to show', () => {
     expect(summaryPreview(undefined)).toBeNull()

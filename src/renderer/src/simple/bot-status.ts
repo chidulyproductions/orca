@@ -63,9 +63,9 @@ export function summaryPreview(s: SummaryLike | undefined): string | null {
   if (!prompt || isOrcaKickoff(prompt)) {
     return null
   }
-  // The window's own recap to a new brain: Chi never typed it.
+  // The window's own recap to a new brain: Chi never typed it. True even if the brain never answers.
   if (readHandover(prompt)) {
-    return 'Catching up on its new brain…'
+    return 'Switched to a new brain'
   }
   return mailPreview(prompt) ?? `You: ${prompt}`
 }
