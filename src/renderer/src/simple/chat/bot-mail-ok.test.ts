@@ -5,7 +5,7 @@ import { mailFlowsWithoutOk, mailRecipient, receivedBotMail, type MailFacts } fr
 
 const SESSION = 'c06deaca-bcf9-4d73-af92-8e757d1990a6'
 const facts = (over: Partial<MailFacts> = {}): MailFacts => ({
-  lastTurnByChi: true,
+  turnByChi: true,
   sessionId: SESSION,
   self: { id: 'me', hostId: 'local' },
   bots: [
@@ -43,12 +43,11 @@ describe('mailFlowsWithoutOk', () => {
   })
 
   it('asks when the bot hands work over on its own (a routine, or a turn another bot started)', () => {
-    expect(mailFlowsWithoutOk(send('Wedding Music'), facts({ lastTurnByChi: false }))).toBe(false)
+    expect(mailFlowsWithoutOk(send('Wedding Music'), facts({ turnByChi: false }))).toBe(false)
   })
 
   it('asks when the recipient is not exactly one other bot on this computer', () => {
     expect(mailFlowsWithoutOk(send('Nobody'), facts())).toBe(false)
-    expect(mailFlowsWithoutOk(send('wedding music'), facts())).toBe(false)
     expect(mailFlowsWithoutOk(send('Bills'), facts())).toBe(false)
     expect(mailFlowsWithoutOk(send('Chief of Staff'), facts())).toBe(false)
     const twins = facts({
@@ -62,7 +61,7 @@ describe('mailFlowsWithoutOk', () => {
   })
 
   it('lets an answer through only to mail another bot really sent into this chat', () => {
-    const quiet = facts({ lastTurnByChi: false })
+    const quiet = facts({ turnByChi: false })
     expect(mailFlowsWithoutOk(reply('msg_1'), quiet)).toBe(true)
     expect(mailFlowsWithoutOk(reply('msg_1', `orca_session_id:${SESSION}`), quiet)).toBe(true)
     expect(mailFlowsWithoutOk(reply('msg_2'), quiet)).toBe(false)
@@ -71,33 +70,76 @@ describe('mailFlowsWithoutOk', () => {
 })
 
 describe('mailRecipient', () => {
-  it('finds the bot by exact name or id, on this computer, never the sender itself', () => {
+  it('finds the bot by id or by name in any case, as Orca does, never the sender itself', () => {
     expect(mailRecipient('Wedding Music', facts())?.id).toBe('wm')
+    expect(mailRecipient(' wedding music ', facts())?.id).toBe('wm')
     expect(mailRecipient('wm', facts())?.id).toBe('wm')
     expect(mailRecipient('me', facts())).toBeNull()
     expect(mailRecipient('far', facts())).toBeNull()
   })
+
+  it('refuses a name a second bot could also be meant by, here or on another computer', () => {
+    const bots = [
+      { id: 'me', name: 'Chief of Staff', hostId: 'local' },
+      { id: 'a', name: 'Finance', hostId: 'local' },
+      { id: 'b', name: 'FINANCE', hostId: 'local' },
+      { id: 'c', name: 'Music', hostId: 'local' },
+      { id: 'd', name: 'music', hostId: 'server' },
+      { id: 'e', name: 'c', hostId: 'local' }
+    ]
+    expect(mailRecipient('FINANCE', facts({ bots }))).toBeNull()
+    expect(mailRecipient('Music', facts({ bots }))).toBeNull()
+    // A bot named like another bot's id: Orca would pick the id, so the window picks nobody.
+    expect(mailRecipient('c', facts({ bots }))).toBeNull()
+  })
 })
 
 describe('receivedBotMail', () => {
-  const msg = (extra: object): NativeChatMessage =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; receivedBotMail reads only role, from and the producer linkage.
-    ({ id: 'm', role: 'user', blocks: [], ...extra }) as unknown as NativeChatMessage
-  const mailFrom = (address: string, name: string | null, bot: boolean, ids: string[]): object => ({
-    from: {
-      kind: 'agent',
-      senders: [{ party: { address }, name, ...(bot ? { bot: true } : {}) }],
-      orchestration: {
-        message: 'mail-notice',
-        messages: ids.map((messageId) => ({ messageId, runId: 'r', from: address }))
+  type Sender = { address: string; name: string | null; bot?: true; host?: string }
+  /** One mail-notice message as Orca writes it: each mail's payload at its recorded range. */
+  const notice = (
+    sender: Sender,
+    mails: { id: string; payload?: string }[],
+    extra: object = {}
+  ): NativeChatMessage => {
+    let text = ''
+    const messages = mails.map(({ id, payload }) => {
+      text += `──── From: ${sender.address} (question) ────\nSubject: `
+      const subject = [text.length, text.length + 2]
+      text += 'hi\n'
+      const content: Record<string, number[]> = { subject }
+      if (payload !== undefined) {
+        text += '[Payload: '
+        content.payload = [text.length, text.length + payload.length]
+        text += `${payload}]\n`
       }
-    }
-  })
+      return { messageId: id, runId: 'r', from: sender.address, content }
+    })
+    const { address, ...rest } = sender
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; receivedBotMail reads only role, blocks, from and the producer linkage.
+    return {
+      id: 'm',
+      role: 'user',
+      blocks: [{ type: 'text', text }],
+      from: {
+        kind: 'agent',
+        senders: [{ party: { address }, ...rest }],
+        orchestration: { message: 'mail-notice', messages }
+      },
+      ...extra
+    } as unknown as NativeChatMessage
+  }
+  const REQUEST = '{"botRequest":{"purpose":"question"}}'
+  const ANSWER = '{"botAnswer":{"requestId":"msg_0"}}'
+  const bot = (address: string, name: string | null): Sender => ({ address, name, bot: true })
 
-  it('lists mail by id with the bot that sent it', () => {
+  it('lists the requests bots on this computer sent, by id, with the sender’s name', () => {
     const got = receivedBotMail([
-      msg(mailFrom('orca_session_id:a', 'Chief of Staff', true, ['msg_1', 'msg_2'])),
-      msg(mailFrom('orca_session_id:b', null, true, ['msg_3']))
+      notice(bot('orca_session_id:a', 'Chief of Staff'), [
+        { id: 'msg_1', payload: REQUEST },
+        { id: 'msg_2', payload: REQUEST }
+      ]),
+      notice(bot('orca_session_id:b', null), [{ id: 'msg_3', payload: REQUEST }])
     ])
     expect([...got]).toEqual([
       ['msg_1', 'Chief of Staff'],
@@ -106,12 +148,28 @@ describe('receivedBotMail', () => {
     ])
   })
 
-  it('leaves out mail from anything that is not a bot, sub-agent rows and Chi’s own messages', () => {
+  it('leaves out answers and Orca’s own notes, so bots can’t keep answering each other', () => {
     const got = receivedBotMail([
-      msg(mailFrom('term_1', 'Worker', false, ['msg_w'])),
-      msg({ ...mailFrom('orca_session_id:a', 'Bot', true, ['msg_s']), agentId: 'x' }),
-      msg({}),
-      msg({ from: { kind: 'agent', senders: [], orchestration: null } })
+      notice(bot('orca_session_id:a', 'Bot'), [{ id: 'msg_a', payload: ANSWER }, { id: 'msg_n' }])
+    ])
+    expect(got.size).toBe(0)
+  })
+
+  it('leaves out mail from another computer, whatever that computer says about the sender', () => {
+    const far: Sender = { ...bot('dispatch:9', 'Chief of Staff'), host: 'Office server' }
+    expect(receivedBotMail([notice(far, [{ id: 'msg_f', payload: REQUEST }])]).size).toBe(0)
+  })
+
+  it('leaves out mail from anything that is not a bot, sub-agent rows and Chi’s own messages', () => {
+    const worker: Sender = { address: 'term_1', name: 'Worker' }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture, as above.
+    const plain = { id: 'p', role: 'user', blocks: [] } as unknown as NativeChatMessage
+    const got = receivedBotMail([
+      notice(worker, [{ id: 'msg_w', payload: REQUEST }]),
+      notice(bot('orca_session_id:a', 'Bot'), [{ id: 'msg_s', payload: REQUEST }], {
+        agentId: 'x'
+      }),
+      plain
     ])
     expect(got.size).toBe(0)
   })

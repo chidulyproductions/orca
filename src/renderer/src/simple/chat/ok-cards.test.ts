@@ -275,14 +275,14 @@ describe('bot mail on an OK card', () => {
     expect(card.buttons.map((b) => b.label)).toEqual(['OK', 'Change'])
   })
 
-  it('names a bot the window can’t find as the bot wrote it, and a question as a question', () => {
+  it('never puts a name it can’t match to a bot in the headline; a question reads as a question', () => {
     const card = okCardOf(
       claudeBash("orca orchestration send --to bot:Bills --type question --subject 'What is due?'"),
       [],
       names
     )
-    expect(card.text).toBe('Send this to Bills?')
-    expect(card.summary).toBe('Question: What is due?')
+    expect(card.text).toBe('Send this to another bot?')
+    expect(card.summary).toBe('To: “Bills”\n\nQuestion: What is due?')
     const twice = okCardOf(
       claudeBash(
         "orca orchestration send --to bot:Bills --type question --subject 'Due?' --body 'Due?'"
@@ -290,7 +290,7 @@ describe('bot mail on an OK card', () => {
       [],
       names
     )
-    expect(twice.summary).toBe('Question: Due?')
+    expect(twice.summary).toBe('To: “Bills”\n\nQuestion: Due?')
   })
 
   it('says who an answer goes back to', () => {
@@ -306,7 +306,29 @@ describe('bot mail on an OK card', () => {
       [],
       names
     )
-    expect(unknown.text).toBe('Send this answer back to the bot that asked?')
+    expect(unknown.text).toBe('Send this reply?')
+  })
+
+  it('never offers to answer for Chi when Orca says a person must decide, or on OpenCode', () => {
+    const base = claudeBash(SEND)
+    expect(okCardOf(base, [], names).allowOnceId).toBe('allow-once')
+    const withBody = (extra: object): StructuredPromptItem =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; okCardOf reads only the body fields set here.
+      ({ ...base, body: { ...base.body, ...extra } }) as StructuredPromptItem
+    for (const extra of [{ personOnly: true }, { matchedAskRule: { rule: 'Bash(orca:*)' } }]) {
+      const card = okCardOf(withBody(extra), [], names)
+      // Still worded as mail, but only Chi can press it.
+      expect(card.text).toBe('Send this to Wedding Music?')
+      expect(card.allowOnceId).toBeUndefined()
+    }
+    // OpenCode: the command is matched by the card's title, enough to word it, not to press it.
+    const openCode = okCardOf(
+      prompt({ kind: 'approval', title: SEND, options: ASK }),
+      [{ name: 'bash', input: { command: SEND } }],
+      names
+    )
+    expect(openCode.text).toBe('Send this to Wedding Music?')
+    expect(openCode.allowOnceId).toBeUndefined()
   })
 
   it('shows the real command in the details of any other command, and no mail', () => {

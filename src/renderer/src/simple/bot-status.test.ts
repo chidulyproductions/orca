@@ -69,6 +69,19 @@ describe('summaryPreview', () => {
     expect(summaryPreview({ latestPrompt: mail })).toBe(
       'From another bot: What is 2 plus 2? Reply with just the number.'
     )
+    // Cut short by the summary, mid-note (seen live).
+    expect(
+      summaryPreview({
+        latestPrompt: '──── From: X (x) (question) ──── Subject: What is 3 plus 3? [Payload:'
+      })
+    ).toBe('From another bot: What is 3 plus 3?')
+    // Several mails in one notice (seen live).
+    expect(
+      summaryPreview({
+        latestPrompt:
+          '[Orca: 2 messages, oldest first; a later message from the same sender may supersede an earlier one.] ──── From: ORCA_SESSION_ID:90CD (orca_session_id:90cd) (status) ──── Subject: Waiting [Payload: {}] ──── From: ORCA_SESSION_ID:90CD (orca_session_id:90cd) (question) ──── Subject: 6'
+      })
+    ).toBe('From another bot: Waiting')
     expect(summaryPreview({ latestPrompt: '──── From: X (x) (status) ──── Subject:' })).toBe(
       'From another bot'
     )

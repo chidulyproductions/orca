@@ -13,7 +13,8 @@ export type OkCard = {
   summary?: string
   /** The mail this approval would send to another bot, when its whole command is exactly that. */
   mail?: BotMailCommand
-  /** With `mail`: the option that allows it this once, when the approval offers one. */
+  /** With `mail`: the option that allows it this once. Set only when the window may answer for Chi
+   *  (see `mayAnswerFor`); the rule in bot-mail-ok.ts then decides whether it does. */
   allowOnceId?: string
 }
 
@@ -155,22 +156,44 @@ export function approvalCommand(
   return running.length === 1 ? body.title : null
 }
 
+// A name the bot wrote, when the window can't match it to a bot: shown as its words, and short.
+const quoted = (to: string): string => `“${to.length > 60 ? `${to.slice(0, 60)}…` : to}”`
+
 function mailCard(
   mail: BotMailCommand,
   names: MailNames | undefined
 ): { text: string; summary: string } {
   if (mail.kind === 'reply') {
-    const asker = names?.asker(mail.messageId) ?? 'the bot that asked'
-    return { text: `Send this answer back to ${asker}?`, summary: mail.body }
+    // Named only when a bot on this computer really asked; never a guess at who gets it.
+    const asker = names?.asker(mail.messageId)
+    return {
+      text: asker ? `Send this answer back to ${asker}?` : 'Send this reply?',
+      summary: mail.body
+    }
   }
   const label = mail.purpose === 'question' ? 'Question' : 'Hand-off'
+  const recipient = names?.recipient(mail.to)
   return {
-    text: `Send this to ${names?.recipient(mail.to) ?? mail.to}?`,
-    // Bots often repeat the subject as the body (seen live): once is enough.
-    summary: [`${label}: ${mail.subject}`, mail.body === mail.subject ? null : mail.body]
+    // The headline names a bot only when the window knows which one; the bot's own wording for
+    // the recipient goes below, marked as such.
+    text: recipient ? `Send this to ${recipient}?` : 'Send this to another bot?',
+    summary: [
+      recipient ? null : `To: ${quoted(mail.to)}`,
+      `${label}: ${mail.subject}`,
+      // Bots often repeat the subject as the body (seen live): once is enough.
+      mail.body === mail.subject ? null : mail.body
+    ]
       .filter(Boolean)
       .join('\n\n')
   }
+}
+
+/** Whether the window may ever answer this approval for Chi. Not when Orca says a person must
+ *  decide (one of Chi's own ask rules matched, or the approval is person-only). And only for
+ *  Claude's approvals, whose command is the tool's own input: an OpenCode approval is matched to
+ *  its command by its title, which is good enough to word a card but not to press it. */
+function mayAnswerFor(body: Extract<StructuredPromptItem['body'], { kind: 'approval' }>): boolean {
+  return Boolean(body.toolName) && body.personOnly !== true && body.matchedAskRule === undefined
 }
 
 /** An Orca prompt as Chi sees it: plain words first, the raw command or full path only as a
@@ -190,7 +213,9 @@ export function okCardOf(
     const command = approvalCommand(prompt, tools)
     const mail = command === null ? null : readBotMailCommand(command)
     if (mail && command !== null) {
-      const allow = body.options.find((o) => o.intent === 'allow_once')
+      const allow = mayAnswerFor(body)
+        ? body.options.find((o) => o.intent === 'allow_once')
+        : undefined
       return {
         id: prompt.itemId,
         ...mailCard(mail, names),

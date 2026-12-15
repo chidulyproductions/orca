@@ -25,32 +25,50 @@ function mailKind(payload: string): 'request' | 'answer' | null {
     if (typeof parsed !== 'object' || parsed === null) {
       return null
     }
-    return 'botRequest' in parsed ? 'request' : 'botAnswer' in parsed ? 'answer' : null
+    // The mail's own payload keys (orchestration-peer-mail-params.ts), not a chat card's fields.
+    const keys = Object.keys(parsed)
+    return keys.includes('botRequest') ? 'request' : keys.includes('botAnswer') ? 'answer' : null
   } catch {
     return null
   }
+}
+
+/** One piece of mail in a notice, read out of Orca's envelope by its own ranges. */
+export type BotMail = {
+  messageId: string
+  /** The sender's address, as the notice's `senders` list names it. */
+  from: string
+  kind: 'request' | 'answer' | null
+  subject: string
+  body: string
+}
+
+/** Every mail a notice carries. Empty for anything that is not an orchestration mail notice. */
+export function readBotMail(blocks: Blocks, from: From): BotMail[] {
+  const only = blocks.length === 1 ? blocks[0] : undefined
+  if (from?.orchestration?.message !== 'mail-notice' || only?.type !== 'text') {
+    return []
+  }
+  const text = only.text
+  return from.orchestration.messages.map((mail) => ({
+    messageId: mail.messageId,
+    from: mail.from,
+    kind: mailKind(slice(text, mail.content?.payload)),
+    subject: slice(text, mail.content?.subject),
+    body: slice(text, mail.content?.body)
+  }))
 }
 
 /** The words another bot sent, out of Orca's mail envelope: what it asked (subject, then body), or
  *  its answer (the body alone, since the subject only repeats the question). Empty when the mail
  *  holds nothing a bot said to this one. */
 export function botMailText(blocks: Blocks, from: From): string {
-  const only = blocks.length === 1 ? blocks[0] : undefined
-  if (from?.orchestration?.message !== 'mail-notice' || only?.type !== 'text') {
-    return ''
-  }
-  const text = only.text
-  const parts: string[] = []
-  for (const mail of from.orchestration.messages) {
-    const kind = mailKind(slice(text, mail.content?.payload))
-    const subject = slice(text, mail.content?.subject)
-    const body = slice(text, mail.content?.body)
+  const parts = readBotMail(blocks, from).map(({ kind, subject, body }) => {
     if (kind === 'request') {
       // Bots often repeat the subject as the body (seen live): once is enough.
-      parts.push([subject, body === subject ? '' : body].filter(Boolean).join('\n\n'))
-    } else if (kind === 'answer') {
-      parts.push(body || subject)
+      return [subject, body === subject ? '' : body].filter(Boolean).join('\n\n')
     }
-  }
+    return kind === 'answer' ? body || subject : ''
+  })
   return parts.filter(Boolean).join('\n\n')
 }

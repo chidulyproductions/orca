@@ -37,8 +37,10 @@ const isOrcaKickoff = (prompt: string): boolean =>
 // Mail from another bot, as Orca's summary flattens its envelope onto one line: a banner, the
 // subject (and body), then bracketed notes for the receiving agent. The summary carries no sender
 // name, only a session address, so the line can't say which bot.
-const MAIL_BANNER = /^─{2,} From: .*? \([a-z_]+\) ─{2,}(?: Subject:(.*))?$/
-const MAIL_NOTES = / \[(?:Payload|Reply): .*$| ─{2,}.*$| \[Agent mail\..*$/
+// Several mails in one notice start with Orca's own "[Orca: 2 messages…]" line (seen live).
+const MAIL_BANNER = /^(?:\[Orca: [^\]]*\] )?─{2,} From: .*? \([a-z_]+\) ─{2,}(?: Subject:(.*))?$/
+// The summary may cut the line anywhere, so a note is dropped from its opening bracket on.
+const MAIL_NOTES = / \[(?:Payload|Reply):.*$| ─{2,}.*$| \[Agent mail\..*$/
 
 function mailPreview(prompt: string): string | null {
   const match = MAIL_BANNER.exec(prompt)

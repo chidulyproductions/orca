@@ -58,7 +58,14 @@ const spoken = (t: string): string => (isQuietBotResult(t) ? '' : stripQuietBotM
 
 /** Who mail from other bots is from, as Orca named them when it wrote; null when it had no name. */
 function mailSender(from: NonNullable<NativeChatMessage['from']>): string | null {
-  const names = [...new Set(from.senders.flatMap((s) => (s.name?.trim() ? [s.name.trim()] : [])))]
+  // A sender on another computer is marked, so it can't pass for the bot of that name here.
+  const names = [
+    ...new Set(
+      from.senders.flatMap((s) =>
+        s.name?.trim() ? [s.host ? `${s.name.trim()} (on ${s.host})` : s.name.trim()] : []
+      )
+    )
+  ]
   return names.length > 0 ? names.join(', ') : null
 }
 
@@ -166,11 +173,12 @@ export function simplifyChat(
           return
         }
         const cards = cardsOf(b)
-        for (const card of cards) {
+        for (const [n, card] of cards.entries()) {
           if (card.kind === 'botRequest') {
             items.push({
               kind: 'to-other-bot',
-              id: `${m.id}:${index}`,
+              // Its own key: the same status line can also carry a card the window can't draw.
+              id: `${m.id}:${index}:to:${n}`,
               text: botRequestCardText(card.value)
             })
           } else if (card.kind === 'createOffer') {

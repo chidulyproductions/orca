@@ -11,6 +11,12 @@ export {
 } from '@/components/ui/context-menu'
 export { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 export { agentJournalItemSubagentId } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+export type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+export { isStructuredAgentSessionCommandEntry } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
+export { structuredAgentTurnAnchors } from '../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 export type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 export type { StructuredPromptItem } from '../../../shared/agent-session/view/structured-agent-session-message-projection'
 export { sortBotsBySidebarOrder } from '../../../shared/bots/bot-homes'

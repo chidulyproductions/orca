@@ -66,6 +66,9 @@ function shellWords(command: string): string[] | null {
       // 'it'\''s': the one escape bots write, for an apostrophe inside single quotes.
       word = `${word ?? ''}'`
       i += 2
+    } else if (c === '=' && word === null) {
+      // zsh swaps an unquoted word that starts with = for a program's path (=ls is /bin/ls).
+      return null
     } else if (PLAIN.test(c)) {
       word = (word ?? '') + c
       i += 1
@@ -86,6 +89,11 @@ function flags(words: readonly string[], allowed: ReadonlySet<string>): Map<stri
     const flag = words[i]
     const value = words[i + 1]
     if (flag === undefined || value === undefined || !allowed.has(flag) || out.has(flag)) {
+      return null
+    }
+    // Orca's CLI reads any word starting with -- as a flag even where a value is due (quoted or
+    // not), so "--body --file=x" would attach a file. Such a value is never plain text.
+    if (value.startsWith('--')) {
       return null
     }
     out.set(flag, value)

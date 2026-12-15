@@ -429,7 +429,11 @@ describe('bots talking to each other', () => {
       reader
     )
     expect(items).toEqual([
-      { kind: 'to-other-bot', id: 'sys1:0', text: 'Asked Wedding Music: What is the first dance?' }
+      {
+        kind: 'to-other-bot',
+        id: 'sys1:0:to:0',
+        text: 'Asked Wedding Music: What is the first dance?'
+      }
     ])
   })
 

@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest'
+import type { AgentJournalRenderItem } from '../orca'
+import { handoverMessage } from './finish-on-claude'
+import { approvalTurnByChi } from './turn-by-chi'
+
+type Row = AgentJournalRenderItem
+let sequence = 0
+const row = (itemId: string, body: object, extra: object = {}): Row => {
+  sequence += 1
+  const built = { itemId, revision: 1, sequence, observedAt: 0, body, ...extra }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; approvalTurnByChi reads only itemId, sequence, turnScope, agentId and the body fields set here.
+  return built as unknown as Row
+}
+
+const typed = (id: string, extra: object = {}, text = 'Hand this to Wedding Music'): Row =>
+  row(
+    id,
+    { kind: 'message', role: 'user', blocks: [{ type: 'text', text }], typedBy: { by: 'host' } },
+    { turnScope: { kind: 'thread' }, ...extra }
+  )
+const mail = (id: string, extra: object = {}): Row =>
+  row(
+    id,
+    {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Subject: do this' }],
+      from: { kind: 'agent', senders: [], orchestration: null },
+      typedBy: { by: 'agent' }
+    },
+    { turnScope: { kind: 'thread' }, ...extra }
+  )
+const turn = (id: string, userItemId: string): Row =>
+  row(
+    id,
+    { kind: 'turn', turnId: id, state: 'running', userItemId },
+    { turnScope: { kind: 'thread' } }
+  )
+const inTurn = (turnItemId: string): object => ({ turnScope: { kind: 'turn', turnItemId } })
+const approval = (turnItemId: string): Pick<Row, 'turnScope'> => inTurn(turnItemId)
+
+describe('approvalTurnByChi', () => {
+  it('is true when Chi’s own typed message opened the approval’s turn', () => {
+    const journal = [typed('u1'), turn('t1', 'u1')]
+    expect(approvalTurnByChi(approval('t1'), journal, [])).toBe(true)
+  })
+
+  it('stays true after Chi presses a card or steers in his own turn', () => {
+    const press = row(
+      'c1',
+      { kind: 'message', role: 'user', blocks: [], origin: 'card-answer' },
+      inTurn('t1')
+    )
+    const journal = [typed('u1'), turn('t1', 'u1'), press, typed('u2', inTurn('t1'))]
+    expect(approvalTurnByChi(approval('t1'), journal, [])).toBe(true)
+  })
+
+  it('is false when another bot’s mail opened the turn, even if Chi then types (review finding)', () => {
+    const queued = [mail('m1'), turn('t1', 'm1'), typed('u1')]
+    expect(approvalTurnByChi(approval('t1'), queued, [])).toBe(false)
+    const steered = [mail('m1'), turn('t1', 'm1'), typed('u1', inTurn('t1'))]
+    expect(approvalTurnByChi(approval('t1'), steered, [])).toBe(false)
+  })
+
+  it('is false when mail was steered into Chi’s turn: a mixed turn is held to the least trusted', () => {
+    const journal = [typed('u1'), turn('t1', 'u1'), mail('m1', inTurn('t1'))]
+    expect(approvalTurnByChi(approval('t1'), journal, [])).toBe(false)
+  })
+
+  it('is false for an approval left over from an earlier turn', () => {
+    const journal = [mail('m1'), turn('t1', 'm1'), typed('u1'), turn('t2', 'u1')]
+    expect(approvalTurnByChi(approval('t1'), journal, [])).toBe(false)
+    expect(approvalTurnByChi(approval('t2'), journal, [])).toBe(true)
+  })
+
+  it('is false when the journal can’t prove it', () => {
+    const journal = [typed('u1'), turn('t1', 'u1')]
+    expect(approvalTurnByChi({ turnScope: { kind: 'thread' } }, journal, [])).toBe(false)
+    expect(approvalTurnByChi({}, journal, [])).toBe(false)
+    // The turn's record isn't loaded.
+    expect(approvalTurnByChi(approval('t9'), journal, [])).toBe(false)
+    expect(approvalTurnByChi(approval('t1'), [], [])).toBe(false)
+  })
+
+  it('counts only a message typed at this Mac’s own window', () => {
+    const not: object[] = [
+      // A paired phone or another computer.
+      { typedBy: { by: 'device', deviceId: 'd' } },
+      // A host too old to say, or a row with no mark at all.
+      { typedBy: undefined },
+      { origin: 'automation-run' },
+      { sentAs: 'goal' }
+    ]
+    for (const extra of not) {
+      const base = typed('u1')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture, as above.
+      const changed = { ...base, body: { ...base.body, ...extra } } as Row
+      expect(approvalTurnByChi(approval('t1'), [changed, turn('t1', 'u1')], [])).toBe(false)
+    }
+  })
+
+  it('never counts the window’s own handover to a new brain as Chi’s words', () => {
+    const text = handoverMessage({
+      items: [{ kind: 'from-me', id: 'a', text: 'Plan the set' }],
+      botName: 'Wedding Music',
+      fromBrain: 'DeepSeek · free',
+      lastTurnByChi: true
+    })
+    const handover = typed('u1', {}, text ?? '')
+    expect(text).not.toBeNull()
+    expect(approvalTurnByChi(approval('t1'), [handover, turn('t1', 'u1')], [])).toBe(false)
+  })
+
+  it('ignores a sub-agent’s rows', () => {
+    const journal = [typed('u1'), turn('t1', 'u1'), mail('m1', { ...inTurn('t1'), agentId: 'sub' })]
+    expect(approvalTurnByChi(approval('t1'), journal, [])).toBe(true)
+  })
+})

@@ -16,6 +16,7 @@ import { freeLimitHit } from './chat/free-limit'
 import { mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
 import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
+import { approvalTurnByChi } from './chat/turn-by-chi'
 import { reportSimpleError } from './report-error'
 
 /** The bot's Home Chat id; opens it once if the host hasn't made one yet. A failed open is shown,
@@ -74,6 +75,23 @@ function useUsageLimit(bot: Bot, sessionId: string): boolean {
   return summary?.usageLimitContinue !== undefined
 }
 
+// A card the window answered itself that is still there after this long is shown to Chi after all.
+const UNANSWERED_AFTER_MS = 20_000
+
+// One answer without a press per request, for as long as the window is open: the request's id (with
+// its chat) and the card that used it. Shared by the open chat and the background watcher, so a bot
+// can't answer the same request over and over, each answer waking the bot that asked.
+const answeredRequests = new Map<string, string>()
+
+function mayAnswerRequest(sessionId: string, messageId: string, cardKey: string): boolean {
+  const used = answeredRequests.get(`${sessionId}:${messageId}`)
+  return used === undefined || used === cardKey
+}
+
+function noteRequestAnswered(sessionId: string, messageId: string, cardKey: string): void {
+  answeredRequests.set(`${sessionId}:${messageId}`, cardKey)
+}
+
 export function useSimpleChat(
   bot: Bot,
   sessionId: string
@@ -118,11 +136,16 @@ export function useSimpleChat(
     failureText: typeof failure?.detail?.text === 'string' ? failure.detail.text : '',
     usageLimit
   })
+  const historyLoaded = chat.status === 'ready'
   const lastTurnByChi = useMemo(() => lastTurnStartedByChi(chat.messages), [chat.messages])
   const bots = useBots()
   const received = useMemo(() => receivedBotMail(chat.messages), [chat.messages])
   // The bot's own running tool calls (sub-agents' left out): what an OpenCode approval is for.
   const journal = chat.liveJournalItems
+  const submissions = chat.submissions
+  // Nothing is answered for Chi from a chat that is still loading or catching up: who opened the
+  // turn, and what mail came in, are read from its rows.
+  const caughtUp = historyLoaded && chat.readCurrent
   const cards = useMemo(() => {
     const tools: RunningTool[] = journal.flatMap((item) =>
       item.body.kind === 'tool-call' &&
@@ -131,39 +154,55 @@ export function useSimpleChat(
         ? [{ name: item.body.name, input: item.body.input }]
         : []
     )
-    const facts = {
-      lastTurnByChi,
-      sessionId,
-      self: { id: bot.id, hostId: bot.hostId },
-      bots,
-      received
-    }
+    const who = { self: { id: bot.id, hostId: bot.hostId }, bots }
     const names: MailNames = {
-      recipient: (to) => mailRecipient(to, facts)?.name ?? null,
+      recipient: (to) => mailRecipient(to, who)?.name ?? null,
       asker: (messageId) => received.get(messageId) ?? null
     }
     return chat.prompts.map((prompt) => {
       const card = okCardOf(prompt, tools, names)
-      // Answered for Chi only with the approval's own allow-once, and only for mail the rule lets through.
-      const flowsWith =
-        card.mail && card.allowOnceId && mailFlowsWithoutOk(card.mail, facts)
-          ? card.allowOnceId
-          : null
-      return { card, prompt, flowsWith }
+      // A card that comes back at a new revision is a new ask.
+      const key = `${prompt.itemId}:${prompt.revision}`
+      const flows =
+        caughtUp &&
+        card.mail !== undefined &&
+        card.allowOnceId !== undefined &&
+        mailFlowsWithoutOk(card.mail, {
+          ...who,
+          sessionId,
+          received,
+          turnByChi: approvalTurnByChi(prompt, journal, submissions)
+        }) &&
+        (card.mail.kind !== 'reply' || mayAnswerRequest(sessionId, card.mail.messageId, key))
+      // Answered for Chi only with the approval's own allow-once.
+      return { card, prompt, key, flowsWith: flows ? (card.allowOnceId ?? null) : null }
     })
-  }, [chat.prompts, journal, lastTurnByChi, sessionId, bot.id, bot.hostId, bots, received])
-  // Mail that needs no press is answered once, here. One that didn't go (refused or failed) comes
-  // back as an ordinary card, so nothing is ever stuck behind a card Chi can't see.
+  }, [chat.prompts, journal, submissions, caughtUp, sessionId, bot.id, bot.hostId, bots, received])
+  // Mail that needs no press is answered once, here. One that didn't go (refused, failed, or still
+  // waiting after a while) comes back as an ordinary card, so nothing is ever stuck behind a card
+  // Chi can't see.
   const [notSent, setNotSent] = useState<ReadonlySet<string>>(() => new Set())
-  const tried = useRef(new Set<string>())
+  // When each card was answered here.
+  const tried = useRef(new Map<string, number>())
   const respond = hold.respond
   useEffect(() => {
-    for (const { card, prompt, flowsWith } of cards) {
-      if (flowsWith === null || tried.current.has(card.id)) {
+    const timers: ReturnType<typeof setTimeout>[] = []
+    for (const { card, prompt, key, flowsWith } of cards) {
+      if (flowsWith === null) {
         continue
       }
-      tried.current.add(card.id)
-      const failed = (): void => setNotSent((ids) => new Set([...ids, card.id]))
+      const failed = (): void => setNotSent((keys) => new Set([...keys, key]))
+      const answeredAt = tried.current.get(key)
+      if (answeredAt !== undefined) {
+        // Still here: if it stays past the wait (the answer never settled, or went nowhere), show it.
+        timers.push(setTimeout(failed, Math.max(0, answeredAt + UNANSWERED_AFTER_MS - Date.now())))
+        continue
+      }
+      tried.current.set(key, Date.now())
+      timers.push(setTimeout(failed, UNANSWERED_AFTER_MS))
+      if (card.mail?.kind === 'reply') {
+        noteRequestAnswered(sessionId, card.mail.messageId, key)
+      }
       void Promise.resolve(respond(prompt, { kind: 'option', optionId: flowsWith }))
         .then((result) => {
           if (result === null) {
@@ -172,9 +211,14 @@ export function useSimpleChat(
         })
         .catch(failed)
     }
-  }, [cards, respond])
+    return () => {
+      for (const timer of timers) {
+        clearTimeout(timer)
+      }
+    }
+  }, [cards, respond, sessionId])
   const shown = useMemo(
-    () => cards.filter((c) => c.flowsWith === null || notSent.has(c.card.id)),
+    () => cards.filter((c) => c.flowsWith === null || notSent.has(c.key)),
     [cards, notSent]
   )
   const waitingForOk = shown.length > 0
@@ -184,7 +228,7 @@ export function useSimpleChat(
   )
   return {
     items,
-    historyLoaded: chat.status === 'ready',
+    historyLoaded,
     cards: shown,
     send: (text) => chat.send(text) !== false,
     holds: hold.holds,
