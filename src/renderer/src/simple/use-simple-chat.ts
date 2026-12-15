@@ -191,18 +191,24 @@ export function useSimpleChat(
       if (flowsWith === null) {
         continue
       }
-      const failed = (): void => setNotSent((keys) => new Set([...keys, key]))
+      const failed = (): void =>
+        setNotSent((keys) => (keys.has(key) ? keys : new Set([...keys, key])))
       const answeredAt = tried.current.get(key)
       if (answeredAt !== undefined) {
         // Still here: if it stays past the wait (the answer never settled, or went nowhere), show it.
         timers.push(setTimeout(failed, Math.max(0, answeredAt + UNANSWERED_AFTER_MS - Date.now())))
         continue
       }
-      tried.current.set(key, Date.now())
-      timers.push(setTimeout(failed, UNANSWERED_AFTER_MS))
+      // Checked again here: two answers to one request can be waiting in the same render.
       if (card.mail?.kind === 'reply') {
+        if (!mayAnswerRequest(sessionId, card.mail.messageId, key)) {
+          failed()
+          continue
+        }
         noteRequestAnswered(sessionId, card.mail.messageId, key)
       }
+      tried.current.set(key, Date.now())
+      timers.push(setTimeout(failed, UNANSWERED_AFTER_MS))
       void Promise.resolve(respond(prompt, { kind: 'option', optionId: flowsWith }))
         .then((result) => {
           if (result === null) {

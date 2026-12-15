@@ -16,6 +16,7 @@ export type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 export { isStructuredAgentSessionCommandEntry } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
+export { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 export { structuredAgentTurnAnchors } from '../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 export type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 export type { StructuredPromptItem } from '../../../shared/agent-session/view/structured-agent-session-message-projection'

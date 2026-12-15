@@ -73,6 +73,37 @@ describe('approvalTurnByChi', () => {
     expect(approvalTurnByChi(approval('t2'), journal, [])).toBe(true)
   })
 
+  it('is false when a card press or a slash command opened the turn, even if Chi then types', () => {
+    const press = row(
+      'c1',
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [],
+        origin: 'card-answer',
+        typedBy: { by: 'host' }
+      },
+      { turnScope: { kind: 'thread' } }
+    )
+    expect(
+      approvalTurnByChi(approval('t1'), [press, turn('t1', 'c1'), typed('u1', inTurn('t1'))], [])
+    ).toBe(false)
+    const base = typed('s1')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture, as above.
+    const slash = { ...base, body: { ...base.body, command: { name: 'compact' } } } as Row
+    expect(approvalTurnByChi(approval('t1'), [slash, turn('t1', 's1')], [])).toBe(false)
+  })
+
+  it('counts an old chat’s turn records too, so an older message never opens a newer turn', () => {
+    const legacy = row(
+      'l1',
+      { kind: 'status', turnLifecycle: { turnId: 'l1', state: 'completed', userItemId: 'u1' } },
+      { turnScope: { kind: 'thread' } }
+    )
+    const bare = row('t2', { kind: 'turn', turnId: 't2', state: 'running' })
+    expect(approvalTurnByChi(approval('t2'), [typed('u1'), legacy, bare], [])).toBe(false)
+  })
+
   it('is false when the journal can’t prove it', () => {
     const journal = [typed('u1'), turn('t1', 'u1')]
     expect(approvalTurnByChi({ turnScope: { kind: 'thread' } }, journal, [])).toBe(false)

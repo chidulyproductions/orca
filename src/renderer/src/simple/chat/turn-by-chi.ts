@@ -1,6 +1,7 @@
 import {
   agentJournalItemSubagentId,
   isStructuredAgentSessionCommandEntry,
+  readAgentJournalTurn,
   structuredAgentTurnAnchors,
   type AgentJournalRenderItem,
   type AgentJournalSubmission
@@ -19,6 +20,7 @@ function typedHere(row: Row): boolean {
     return false
   }
   if (
+    isStructuredAgentSessionCommandEntry(body) ||
     body.typedBy?.by !== 'host' ||
     body.origin !== undefined ||
     body.from !== undefined ||
@@ -33,11 +35,14 @@ function typedHere(row: Row): boolean {
   return readHandover(text) === null
 }
 
-/** A person-side message a turn can take. Pressing a card is not one, and neither is a slash
- *  command (Orca's own reading leaves both out, main/bots/bot-turn-messages.ts). */
-function takesPart(row: Row): boolean {
+/** A message steered into a running turn that says something to the bot. Chi pressing a card is
+ *  his own click, and a slash command says nothing (Orca's own reading leaves commands out,
+ *  main/bots/bot-turn-messages.ts); neither changes whose turn it is. */
+function steeredWords(row: Row, turnId: string): boolean {
   const body = row.body
   return (
+    row.turnScope?.kind === 'turn' &&
+    row.turnScope.turnItemId === turnId &&
     body.kind === 'message' &&
     body.role === 'user' &&
     body.origin !== 'card-answer' &&
@@ -60,21 +65,25 @@ export function approvalTurnByChi(
     return false
   }
   const turnId = prompt.turnScope.turnItemId
-  const roots = journal
-    .filter((row) => agentJournalItemSubagentId(row) === null)
-    .toSorted((a, b) => a.sequence - b.sequence || (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0))
-  const records = roots.flatMap((row, index) => (row.body.kind === 'turn' ? [{ row, index }] : []))
+  const ordered = journal.toSorted(
+    (a, b) => a.sequence - b.sequence || (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0)
+  )
+  const roots = ordered.filter((row) => agentJournalItemSubagentId(row) === null)
+  // Every kind of turn record Orca writes, old chats' included.
+  const records = roots.flatMap((row, index) =>
+    readAgentJournalTurn(row.body) === null ? [] : [{ row, index }]
+  )
   if (records.at(-1)?.row.itemId !== turnId) {
     return false
   }
   const previous = records.at(-2)?.index ?? -1
-  const opener = structuredAgentTurnAnchors(journal, submissions).get(turnId)
-  const taken = roots.filter((row, index) => {
-    if (!takesPart(row)) {
-      return false
-    }
-    const steered = row.turnScope?.kind === 'turn' && row.turnScope.turnItemId === turnId
-    return steered || (row.itemId === opener && index > previous)
-  })
-  return taken.length > 0 && taken.every(typedHere)
+  const openerId = structuredAgentTurnAnchors(ordered, submissions).get(turnId)
+  // The opener must be Chi's own typed message (a card press or a slash command that opened the
+  // turn is not), and never one from before the turn record ahead of it.
+  const opener = roots.find((row, index) => row.itemId === openerId && index > previous)
+  return (
+    opener !== undefined &&
+    typedHere(opener) &&
+    roots.filter((row) => steeredWords(row, turnId)).every(typedHere)
+  )
 }
