@@ -41,6 +41,17 @@ describe('okCardOf', () => {
     expect(card.detail).toBe('mkdir -p a && cd a')
   })
 
+  it('names the server for a bot that lives there, never "your Mac"', () => {
+    const generic = prompt({ kind: 'approval', title: 'mkdir -p a && cd a', options: ASK })
+    expect(okCardOf(generic, [], undefined, 'Home server').text).toBe(
+      'Wants to run something on Home server'
+    )
+    const bash = prompt({ kind: 'approval', title: 'Allow Bash?', toolName: 'Bash', options: ASK })
+    expect(okCardOf(bash, [], undefined, 'Home server').text).toBe(
+      'Wants to run a command on Home server'
+    )
+  })
+
   describe('an approval with no description, read from what it is', () => {
     const PATH = '/Users/chi/.orca/bots/harness-test-files/harness-note.txt'
 
@@ -358,6 +369,16 @@ describe('bot mail on an OK card', () => {
       body: { ...taught.body, decisionReason: 'Contains expansion' }
     } as StructuredPromptItem
     expect(okCardOf(withReason).allowOnceId).toBe('allow-once')
+    // A newer Claude says it this way (seen live on the server, 2026-12-15).
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; okCardOf reads only the body fields set here.
+    const newer = {
+      ...taught,
+      body: {
+        ...taught.body,
+        decisionReason: "A variable in braces in this command can't be checked before it runs"
+      }
+    } as StructuredPromptItem
+    expect(okCardOf(newer).allowOnceId).toBe('allow-once')
     // And for the plain form: Claude's ordinary reason in ask mode (seen live, 2026-12-15).
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; okCardOf reads only the body fields set here.
     const plain = {

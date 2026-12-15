@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   agentJournalItemSubagentId,
   agentSessionLatestFailureLine,
   botTarget,
@@ -18,7 +19,11 @@ import { noPressAnswer } from './chat/no-press'
 import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
 import { approvalTurnByChi } from './chat/turn-by-chi'
+import { waitingMessages, type WaitingMessage } from './chat/waiting-messages'
+import { arrivedMessages } from './chat/arrived-messages'
 import { reportSimpleError } from './report-error'
+import { useMyDeviceId, useServerName } from './use-computers'
+import type { Unsent } from './chat/drafts'
 
 /** The bot's Home Chat id; opens it once if the host hasn't made one yet. A failed open is shown,
  *  with a retry, never left as "Opening chat…" forever (CEO review). */
@@ -104,7 +109,12 @@ export function useSimpleChat(
    *  other", a list under "Looking without asking") is answered here and never listed, unless that
    *  answer didn't go. */
   cards: { card: OkCard; prompt: StructuredPromptItem }[]
-  send: (text: string) => boolean
+  /** Chi's messages the bot hasn't been given yet, after everything in `items`. */
+  waiting: WaitingMessage[]
+  /** False when Orca wouldn't take the message. `onUnsent` is called later, up to 30 s on, when one
+   *  it took didn't arrive or may not have: the words are the caller's to keep, since Orca would
+   *  otherwise put them in the Advanced window's own box, where Chi can't see them. */
+  send: (text: string, onUnsent: (why: Unsent) => void) => boolean
   answer: (prompt: StructuredPromptItem, optionId: string) => void
   /** True while this card's answer is on its way; its buttons stay disabled. */
   holds: (prompt: StructuredPromptItem) => boolean
@@ -139,9 +149,15 @@ export function useSimpleChat(
     usageLimit
   })
   const historyLoaded = chat.status === 'ready'
-  const lastTurnByChi = useMemo(() => lastTurnStartedByChi(chat.messages), [chat.messages])
+  const messages = useMemo(
+    () => arrivedMessages(chat.messages, chat.pending),
+    [chat.messages, chat.pending]
+  )
+  const lastTurnByChi = useMemo(() => lastTurnStartedByChi(messages), [messages])
   const bots = useBots()
-  const received = useMemo(() => receivedBotMail(chat.messages), [chat.messages])
+  const myDeviceId = useMyDeviceId(bot)
+  const serverName = useServerName(bot)
+  const received = useMemo(() => receivedBotMail(messages), [messages])
   // The bot's own running tool calls (sub-agents' left out): what an OpenCode approval is for.
   const journal = chat.liveJournalItems
   const submissions = chat.submissions
@@ -162,7 +178,7 @@ export function useSimpleChat(
       asker: (messageId) => received.get(messageId) ?? null
     }
     return chat.prompts.map((prompt) => {
-      const card = okCardOf(prompt, tools, names)
+      const card = okCardOf(prompt, tools, names, serverName ?? undefined)
       // A card that comes back at a new revision is a new ask.
       const key = `${prompt.itemId}:${prompt.revision}`
       const flowsWith = noPressAnswer(
@@ -173,13 +189,32 @@ export function useSimpleChat(
             ...who,
             sessionId,
             received,
-            turnByChi: approvalTurnByChi(prompt, journal, submissions)
+            turnByChi: approvalTurnByChi(
+              prompt,
+              journal,
+              submissions,
+              bot.hostId === LOCAL_EXECUTION_HOST_ID
+                ? { on: 'this-mac' }
+                : { on: 'server', myDeviceId }
+            )
           }) &&
           (mail.kind !== 'reply' || mayAnswerRequest(sessionId, mail.messageId, key))
       )
       return { card, prompt, key, flowsWith }
     })
-  }, [chat.prompts, journal, submissions, caughtUp, sessionId, bot.id, bot.hostId, bots, received])
+  }, [
+    chat.prompts,
+    journal,
+    submissions,
+    caughtUp,
+    sessionId,
+    bot.id,
+    bot.hostId,
+    bots,
+    received,
+    myDeviceId,
+    serverName
+  ])
   // What needs no press is answered once, here. One that didn't go (refused, failed, or still
   // waiting after a while) comes back as an ordinary card, so nothing is ever stuck behind a card
   // Chi can't see.
@@ -231,14 +266,23 @@ export function useSimpleChat(
   )
   const waitingForOk = shown.length > 0
   const items = useMemo(
-    () => simplifyChat(chat.messages, { working: chat.isWorking, stuck, waitingForOk }),
-    [chat.messages, chat.isWorking, stuck, waitingForOk]
+    () => simplifyChat(messages, { working: chat.isWorking, stuck, waitingForOk }),
+    [messages, chat.isWorking, stuck, waitingForOk]
   )
   return {
     items,
+    waiting: waitingMessages(chat.queuedMessages.cards),
     historyLoaded,
     cards: shown,
-    send: (text) => chat.send(text) !== false,
+    send: (text, onUnsent) =>
+      chat.send(text, [], {
+        callerKeepsText: true,
+        onSettled: (outcome) => {
+          if (outcome === 'returned' || outcome === 'unconfirmed') {
+            onUnsent(outcome)
+          }
+        }
+      }) !== false,
     holds: hold.holds,
     limit: hit && brain ? { brainLabel: brain.label } : null,
     lastTurnByChi,

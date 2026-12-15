@@ -10,18 +10,41 @@ import { readHandover } from './finish-on-claude'
 
 type Row = AgentJournalRenderItem
 
-/** A message typed at this computer's own Orca window. The host stamps that itself
- *  (`typedBy.by === 'host'`), so it is a positive mark and never the absence of others: a paired
- *  phone, another agent, a routine, a relayed message and Orca's own notices all read false. The
- *  window's handover to a new brain is sent the same way but is not Chi's words. */
-function typedHere(row: Row): boolean {
+/** Where the bot's chat lives, and so which stamp means "typed in this window". */
+export type ThisWindow =
+  | { on: 'this-mac' }
+  /** `myDeviceId`: this Mac's pairing on that server; null when unknown, and then nothing counts. */
+  | { on: 'server'; myDeviceId: string | null }
+
+type TypedBy = Extract<Row['body'], { kind: 'message' }>['typedBy']
+
+/** On a server, 'host' is someone at the server itself, so only this Mac's own pairing counts: not
+ *  a phone (relayed or paired) or another computer. An agent's orca command marks itself
+ *  (`by: 'agent'`); a program on this Mac that uses the pairing without that mark would pass. */
+function stampedHere(typedBy: TypedBy, here: ThisWindow): boolean {
+  return here.on === 'this-mac'
+    ? typedBy?.by === 'host'
+    : here.myDeviceId !== null &&
+        typedBy?.by === 'device' &&
+        typedBy.deviceId === here.myDeviceId &&
+        typedBy.phone === undefined
+}
+
+// "Send all" (Advanced) joins waiting messages into one and keeps one sender's stamp, so another
+// agent's words can sit in it under this Mac's.
+const JOINED_QUEUE = /^Queued #1(?: \(from [^\n]*\))?(?:\n|$)/
+
+/** A message typed in this window. A positive mark, never the absence of others: a paired phone,
+ *  another agent, a routine, a relayed message and Orca's own notices all read false. The window's
+ *  handover to a new brain is sent the same way but is not Chi's words. */
+function typedHere(row: Row, here: ThisWindow): boolean {
   const body = row.body
   if (body.kind !== 'message' || body.role !== 'user') {
     return false
   }
   if (
     isStructuredAgentSessionCommandEntry(body) ||
-    body.typedBy?.by !== 'host' ||
+    !stampedHere(body.typedBy, here) ||
     body.origin !== undefined ||
     body.from !== undefined ||
     body.sentAs !== undefined
@@ -32,7 +55,7 @@ function typedHere(row: Row): boolean {
     .flatMap((block) => (block.type === 'text' ? [block.text.trim()] : []))
     .filter(Boolean)
     .join('\n\n')
-  return readHandover(text) === null
+  return readHandover(text) === null && !JOINED_QUEUE.test(text)
 }
 
 /** A message steered into a running turn that says something to the bot. Chi pressing a card is
@@ -59,7 +82,8 @@ function steeredWords(row: Row, turnId: string): boolean {
 export function approvalTurnByChi(
   prompt: Pick<Row, 'turnScope'>,
   journal: readonly Row[],
-  submissions: readonly AgentJournalSubmission[]
+  submissions: readonly AgentJournalSubmission[],
+  here: ThisWindow
 ): boolean {
   if (prompt.turnScope?.kind !== 'turn') {
     return false
@@ -83,7 +107,7 @@ export function approvalTurnByChi(
   const opener = roots.find((row, index) => row.itemId === openerId && index > previous)
   return (
     opener !== undefined &&
-    typedHere(opener) &&
-    roots.filter((row) => steeredWords(row, turnId)).every(typedHere)
+    typedHere(opener, here) &&
+    roots.filter((row) => steeredWords(row, turnId)).every((row) => typedHere(row, here))
   )
 }

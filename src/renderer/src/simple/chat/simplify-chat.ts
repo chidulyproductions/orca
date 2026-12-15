@@ -14,7 +14,8 @@ import { readHandover } from './finish-on-claude'
 import { notesLines } from './notes-lines'
 
 export type SimpleChatItem =
-  | { kind: 'from-me'; id: string; text: string }
+  /** `unsent`: the bot's computer took it, then refused it, so the bot never had it. */
+  | { kind: 'from-me'; id: string; text: string; unsent?: true }
   | { kind: 'from-bot'; id: string; text: string }
   /** A bot's offer to make a new bot. `askedByChi`: the turn it came in was started by Chi's own message.
    *  `firstInTurn`: the first offer since the message that started the turn (at most one bot is made
@@ -153,7 +154,12 @@ export function simplifyChat(
         const to = handover.toBrain ? { toBrain: handover.toBrain } : {}
         items.push({ kind: 'handover', id: m.id, fromBrain: handover.fromBrain, ...to })
       } else if (t) {
-        items.push({ kind: 'from-me', id: m.id, text: t })
+        items.push({
+          kind: 'from-me',
+          id: m.id,
+          text: t,
+          ...(m.unsent ? { unsent: true as const } : {})
+        })
       }
     } else if (m.role === 'user') {
       // Only what another bot asked or answered is drawn; a worker's task, a relayed ask and

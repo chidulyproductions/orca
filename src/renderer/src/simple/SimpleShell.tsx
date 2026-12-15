@@ -6,7 +6,8 @@ import {
   refreshBots,
   subscribeToBotCatalog,
   useBots,
-  useHasBot
+  useHasBot,
+  type ExecutionHostId
 } from './orca'
 import { BackgroundOk } from './BackgroundOk'
 import { BotCard } from './BotCard'
@@ -22,6 +23,7 @@ import { toggleHidden, togglePinned } from './simple-prefs'
 import { coloursBeingMade } from './chat/make-bot-runs'
 import { startRoutineBaseline } from './use-bot-routines'
 import { useSaveShownColours } from './use-save-shown-colours'
+import { useComputers } from './use-computers'
 import { useSimpleBots } from './use-simple-bots'
 import type { SimplePrefs } from './simple-prefs'
 
@@ -50,13 +52,13 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   // One create at a time: a double-click must not make two bots.
   const adding = useRef(false)
   // Chained, not try/finally: the React Compiler skips a component that has a finally clause.
-  const add = (name: string, pin: boolean): void => {
+  const add = (hostId: ExecutionHostId, name: string, pin: boolean): void => {
     if (adding.current) {
       return
     }
     adding.current = true
     // Colours a make-bot offer is giving out right now count too, so two new bots never match.
-    makeBot(name, [...shown.map((b) => b.color), ...coloursBeingMade()])
+    makeBot(hostId, name, [...shown.map((b) => b.color), ...coloursBeingMade()])
       .then((bot) => {
         const key = botRefKey(bot)
         // Anything it sets up before Chi first opens it is new: it gets a routine card.
@@ -78,8 +80,10 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
     // A card left open for the old bot must not pop up for the next one.
     setCard({ open: false, focusName: false })
   }
-  const onAdd = (): void => {
+  const computers = useComputers()
+  const onAdd = (hostId: ExecutionHostId): void => {
     add(
+      hostId,
       nextBotName(
         'New Bot',
         bots.map((b) => b.name)
@@ -109,6 +113,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           onToggleHide={(k) => updatePrefs((p) => toggleHidden(p, k))}
           query={query}
           onQuery={setQuery}
+          computers={computers}
           onAdd={onAdd}
           onRename={(k) => {
             setSelectedKey(k)
@@ -141,7 +146,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           <BotIcon color="#ef4444" size={96} />
           <button
             type="button"
-            onClick={() => add('Chief of Staff', true)}
+            onClick={() => add(LOCAL_EXECUTION_HOST_ID, 'Chief of Staff', true)}
             className="rounded-full bg-primary px-6 py-3 text-[16px] font-semibold text-primary-foreground"
           >
             Meet your Chief of Staff

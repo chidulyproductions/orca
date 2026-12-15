@@ -79,6 +79,12 @@ describe('simplifyChat', () => {
     ])
   })
 
+  it('marks a message the bot’s computer refused, so it never looks sent', () => {
+    expect(
+      simplifyChat([msg('user', [text('Add the gig')], { unsent: true })], idle)
+    ).toMatchObject([{ kind: 'from-me', text: 'Add the gig', unsent: true }])
+  })
+
   it('adds a working line while busy and a stuck line when stuck', () => {
     expect(simplifyChat([], { ...idle, working: true })).toEqual([{ kind: 'working' }])
     expect(simplifyChat([], { ...idle, stuck: true })).toEqual([{ kind: 'stuck' }])

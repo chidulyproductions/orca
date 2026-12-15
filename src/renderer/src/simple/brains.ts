@@ -54,6 +54,30 @@ export function currentBrain(bot: {
   )
 }
 
+/** Whether a bot can be moved to this brain, and the words beside it. `server`: the one the bot
+ *  lives on, with the agent programs found there (null until it has answered). */
+export function brainChoice(
+  brain: Brain,
+  at: {
+    current: boolean
+    server: { name: string; installed: readonly string[] | null; checkFailed?: boolean } | null
+  }
+): { pickable: boolean; note: string } {
+  if (at.current) {
+    return { pickable: false, note: 'In use' }
+  }
+  if (!brain.pickable) {
+    return { pickable: false, note: 'Needs your free key' }
+  }
+  if (at.server && at.server.installed === null) {
+    const note = at.server.checkFailed ? 'Couldn’t check' : 'Checking'
+    return { pickable: false, note: `${note} ${at.server.name}${at.server.checkFailed ? '' : '…'}` }
+  }
+  return at.server && !at.server.installed?.includes(brain.agent)
+    ? { pickable: false, note: `Not set up on ${at.server.name}` }
+    : { pickable: true, note: 'Starts a fresh chat' }
+}
+
 /** The bot update that moves it to this brain. */
 export function brainUpdate(brain: Brain): {
   agent: Brain['agent']

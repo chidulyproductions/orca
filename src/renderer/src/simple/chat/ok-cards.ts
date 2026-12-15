@@ -60,7 +60,7 @@ const advancedCard = (id: string, detail: string | null): OkCard => ({
 /** A tool call still running in the bot's own thread (one waiting on an OK is still running). */
 export type RunningTool = { name: string; input: unknown }
 
-const GENERIC = 'Wants to run something on your Mac'
+const YOUR_MAC = 'your Mac'
 
 // Tool names, lowercased: Claude's (Write, Edit, MultiEdit, NotebookEdit, Bash) and OpenCode's
 // (write, edit, multiedit, bash / shell). Anything else keeps the generic line.
@@ -95,12 +95,13 @@ const samePath = (title: string, path: string): boolean =>
 function approvalAction(
   title: string,
   toolName: string | undefined,
-  tools: readonly RunningTool[]
+  tools: readonly RunningTool[],
+  place: string
 ): string | null {
   if (toolName) {
     const name = toolName.toLowerCase()
     if (COMMAND_TOOLS.has(name)) {
-      return 'Wants to run a command on your Mac'
+      return `Wants to run a command on ${place}`
     }
     if (!FILE_TOOLS.has(name)) {
       return null
@@ -127,7 +128,7 @@ function approvalAction(
     return `Wants to create or change ${fileName(title)}`
   }
   if (COMMAND_TOOLS.has(name) && commandOf(only.input) === title) {
-    return 'Wants to run a command on your Mac'
+    return `Wants to run a command on ${place}`
   }
   return null
 }
@@ -217,18 +218,22 @@ function mayAnswerFor(body: Approval): boolean {
 // for Chi.
 const PLAIN_ASK_REASONS: ReadonlySet<string> = new Set([
   'This command requires approval',
-  'Contains expansion'
+  'Contains expansion',
+  // The same, as a newer Claude words it.
+  "A variable in braces in this command can't be checked before it runs"
 ])
 const askedForAPlainReason = (body: Approval): boolean =>
   body.decisionReason === undefined || PLAIN_ASK_REASONS.has(body.decisionReason)
 
 /** An Orca prompt as Chi sees it: plain words first, the raw command or full path only as a
  *  detail. `tools`: the bot's running tool calls, which say what an OpenCode approval is.
+ *  `place`: the computer it would run on.
  *  Always returns a card, so a prompt is never silently dropped. */
 export function okCardOf(
   prompt: StructuredPromptItem,
   tools: readonly RunningTool[] = [],
-  names?: MailNames
+  names?: MailNames,
+  place = YOUR_MAC
 ): OkCard {
   const body = prompt.body
   if (body.kind === 'approval') {
@@ -257,8 +262,8 @@ export function okCardOf(
     const text =
       body.description ??
       body.displayName ??
-      approvalAction(body.title, body.toolName, tools) ??
-      GENERIC
+      approvalAction(body.title, body.toolName, tools, place) ??
+      `Wants to run something on ${place}`
     // The real command when the window is sure of it: "Allow Bash?" tells Chi nothing.
     return { id: prompt.itemId, text, detail: command ?? (body.title || null), buttons }
   }

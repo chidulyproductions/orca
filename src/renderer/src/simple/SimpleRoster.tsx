@@ -1,5 +1,8 @@
 import { BotIcon } from './BotIcon'
+import { NewBotButton } from './NewBotButton'
+import { offlineText, type Computer } from './computers'
 import type { RosterBot } from './roster'
+import { useOffline, useServerName } from './use-computers'
 import { useBotStatus } from './use-bot-status'
 import {
   ContextMenu,
@@ -8,7 +11,8 @@ import {
   ContextMenuTrigger,
   botRefKey,
   cn,
-  type Bot
+  type Bot,
+  type ExecutionHostId
 } from './orca'
 
 type Props = {
@@ -24,7 +28,8 @@ type Props = {
   onToggleHide: (key: string) => void
   query: string
   onQuery: (q: string) => void
-  onAdd: () => void
+  computers: readonly Computer[]
+  onAdd: (hostId: ExecutionHostId) => void
   onRename: (key: string) => void
 }
 
@@ -38,14 +43,21 @@ function Face({ bot, color, size }: { bot: Bot | undefined; color: string; size:
 
 function LiveFace({ bot, color, size }: { bot: Bot; color: string; size: number }) {
   const { dot } = useBotStatus(bot)
-  return <BotIcon color={color} size={size} dot={dot} />
+  // A dot from before the server went out of reach may no longer be true, so none is shown.
+  const offline = useOffline(bot) !== null
+  return (
+    <span className={cn('flex shrink-0', offline && 'opacity-40')}>
+      <BotIcon color={color} size={size} dot={offline ? 'none' : dot} />
+    </span>
+  )
 }
 
 function Preview({ bot }: { bot: Bot }) {
   const { preview } = useBotStatus(bot)
-  return preview ? (
-    <span className="block truncate text-xs text-muted-foreground">{preview}</span>
-  ) : null
+  const offline = useOffline(bot)
+  const serverName = useServerName(bot)
+  const line = offline && serverName ? offlineText(offline.kind, serverName) : preview
+  return line ? <span className="block truncate text-xs text-muted-foreground">{line}</span> : null
 }
 
 export function SimpleRoster(p: Props): React.JSX.Element {
@@ -94,14 +106,7 @@ export function SimpleRoster(p: Props): React.JSX.Element {
           aria-label="Search bots"
           className="h-9 min-w-0 flex-1 rounded-full border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
         />
-        <button
-          type="button"
-          onClick={p.onAdd}
-          aria-label="New bot"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-xl leading-none text-primary-foreground"
-        >
-          +
-        </button>
+        <NewBotButton computers={p.computers} onAdd={p.onAdd} />
       </div>
       {p.pinned.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">

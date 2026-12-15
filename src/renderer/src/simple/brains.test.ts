@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BRAINS, brainUpdate, currentBrain, permissionFor } from './brains'
+import { BRAINS, brainChoice, brainUpdate, currentBrain, permissionFor } from './brains'
 
 describe('BRAINS', () => {
   it('lists Claude, DeepSeek · free and Gemini · free, in that order', () => {
@@ -56,5 +56,34 @@ describe('permissionFor', () => {
     for (const agent of ['opencode', 'gemini', 'kimi', '']) {
       expect(permissionFor(agent)).toBe('ask')
     }
+  })
+})
+
+describe('brainChoice', () => {
+  const deepseek = BRAINS.find((b) => b.id === 'deepseek-free')!
+  const gemini = BRAINS.find((b) => b.id === 'gemini-free')!
+  it('on this Mac, offers what it always did', () => {
+    expect(brainChoice(deepseek, { current: false, server: null })).toEqual({
+      pickable: true,
+      note: 'Starts a fresh chat'
+    })
+    expect(brainChoice(gemini, { current: false, server: null }).note).toBe('Needs your free key')
+    expect(brainChoice(deepseek, { current: true, server: null })).toEqual({
+      pickable: false,
+      note: 'In use'
+    })
+  })
+  it('on a server, offers only a brain whose program is there', () => {
+    const on = (installed: readonly string[] | null) =>
+      brainChoice(deepseek, { current: false, server: { name: 'Home server', installed } })
+    expect(on(['claude', 'opencode']).pickable).toBe(true)
+    expect(on(['claude'])).toEqual({ pickable: false, note: 'Not set up on Home server' })
+    // Not known yet, or the server didn't answer: never offered on a guess.
+    expect(on(null)).toEqual({ pickable: false, note: 'Checking Home server…' })
+    const server = { name: 'Home server', installed: null, checkFailed: true }
+    expect(brainChoice(deepseek, { current: false, server })).toEqual({
+      pickable: false,
+      note: 'Couldn’t check Home server'
+    })
   })
 })

@@ -14,19 +14,22 @@ import {
   botRefKey,
   cn,
   openBotChat,
+  botTarget,
   updateBot,
   useBotHome,
   useBotHostProjects,
+  useDetectedAgents,
   useNewBotProjectField,
   type Bot
 } from './orca'
 import { BotIcon } from './BotIcon'
-import { BRAINS, currentBrain, type Brain } from './brains'
+import { BRAINS, brainChoice, currentBrain, type Brain } from './brains'
 import { OpenCodeAskBlocked } from './ensure-opencode-asks'
 import { RAINBOW } from './rainbow'
 import { reportSimpleError } from './report-error'
 import { dropRecap, queueSwitchRecap } from './chat/switch-recap'
 import { switchBrain } from './switch-brain'
+import { useServerName } from './use-computers'
 
 function reportBrainSwitchError(error: unknown): void {
   if (error instanceof OpenCodeAskBlocked) {
@@ -98,6 +101,18 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
     }
   }
   const home = useBotHome(bot)
+  const serverName = useServerName(bot)
+  const target = botTarget(bot)
+  const found = useDetectedAgents(
+    target.kind === 'environment'
+      ? { kind: 'runtime', environmentId: target.environmentId }
+      : undefined,
+    'all'
+  )
+  const server =
+    serverName === null
+      ? null
+      : { name: serverName, installed: found.detectedIds, checkFailed: found.detectionFailed }
   // The brain waiting on "Switch … ? This starts a fresh chat."; null when no confirm is showing.
   const [confirming, setConfirming] = useState<Brain | null>(null)
   // switchBrain writes OpenCode's ask rules first, or refuses; a failed open of the new chat is
@@ -166,6 +181,12 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
           />
         </DialogHeader>
 
+        {serverName && (
+          <div className="text-sm text-muted-foreground" data-simple-lives-on>
+            Lives on {serverName}. It keeps working when this Mac is closed.
+          </div>
+        )}
+
         <div className="text-xs text-muted-foreground">Colour</div>
         <div className="flex gap-2">
           {RAINBOW.map((c) => (
@@ -191,22 +212,21 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
         <div className="flex flex-col gap-1">
           {BRAINS.map((b) => {
             const current = inUse?.id === b.id
+            const choice = brainChoice(b, { current, server })
             return (
               <button
                 key={b.id}
                 type="button"
-                disabled={!b.pickable || current}
+                disabled={!choice.pickable}
                 onClick={() => setConfirming(b)}
                 className={cn(
                   'flex items-center justify-between rounded-xl border px-3 py-2 text-left text-sm',
                   current && 'border-ring bg-accent',
-                  !b.pickable && 'opacity-50'
+                  !choice.pickable && !current && 'opacity-50'
                 )}
               >
                 <span>{b.label}</span>
-                <span className="text-xs text-muted-foreground">
-                  {current ? 'In use' : b.pickable ? 'Starts a fresh chat' : 'Needs your free key'}
-                </span>
+                <span className="text-xs text-muted-foreground">{choice.note}</span>
               </button>
             )
           })}

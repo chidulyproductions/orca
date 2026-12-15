@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BotItemMarkdown,
   NativeChatBotKickoffContext,
@@ -13,8 +13,13 @@ import { reportSimpleError } from '../report-error'
 import { updateSimplePrefs } from '../simple-prefs-store'
 import { turnOffRoutine, useRoutineCards } from '../use-bot-routines'
 import { BotIcon } from '../BotIcon'
+import { useOffline, useServerName } from '../use-computers'
 import { switchBrain } from '../switch-brain'
 import { useBotSessionId, useSimpleChat } from '../use-simple-chat'
+import { Composer } from './Composer'
+import { MyMessage } from './MyMessage'
+import { WaitingMessages } from './WaitingMessages'
+import { giveBack, setDraft, type Unsent } from './drafts'
 import { handoverMessage, takeHandover } from './finish-on-claude'
 import { offerRecap, pendingHandover } from './switch-recap'
 import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
@@ -108,7 +113,13 @@ function SimpleChatSession({
   )
   // Orca's offer answers (No thanks) read this chat's session and send through this context, as
   // NativeChatBotHomeScope gives it in Advanced.
+  const botKey = botRefKey(bot)
   const chatSend = chat.send
+  // Words that didn't go come back to this bot's box, whichever chat is open by then.
+  const sendOrGiveBack = useCallback(
+    (text: string) => chatSend(text, (why) => giveBack(botKey, text, why)),
+    [chatSend, botKey]
+  )
   const kickoff = useMemo<NativeChatBotKickoffView>(
     () => ({
       live: false,
@@ -116,10 +127,10 @@ function SimpleChatSession({
       sessionId,
       firstScreen: null,
       firstKickoffId: null,
-      send: (text) => Promise.resolve(chatSend(text)),
+      send: (text) => Promise.resolve(sendOrGiveBack(text)),
       sendBlockedReason: () => undefined
     }),
-    [bot, sessionId, chatSend]
+    [bot, sessionId, sendOrGiveBack]
   )
   // "Wait till tomorrow" hides the limit card; it comes back if the bot is asked and fails again.
   const [waiting, setWaiting] = useState(false)
@@ -158,21 +169,26 @@ function SimpleChatSession({
         reportSimpleError('switch to Claude')(error)
       })
   }
+  const serverName = useServerName(bot)
+  const offline = useOffline(bot)
   useEffect(() => {
-    const key = botRefKey(bot)
-    const text = takeHandover(pendingHandover.get(key), sessionId)
-    if (text && chat.send(text)) {
-      pendingHandover.delete(key)
+    // Waits for the server: the recap keeps for 5 minutes (switch-recap.ts).
+    const text = offline ? null : takeHandover(pendingHandover.get(botKey), sessionId)
+    const lost = (why: Unsent): void => {
+      if (why === 'returned') {
+        reportSimpleError('bring the recap along')(new Error('recap not delivered'))
+      }
     }
-  }, [bot, sessionId, chat])
+    if (text && chat.send(text, lost)) {
+      pendingHandover.delete(botKey)
+    }
+  }, [botKey, sessionId, chat, offline])
   // What a brain switch from the bot's card recaps: this chat's talk, as it stands at the switch.
-  const botKey = botRefKey(bot)
   const { items, lastTurnByChi } = chat
   useEffect(
     () => offerRecap(botKey, () => ({ sessionId, items, lastTurnByChi })),
     [botKey, sessionId, items, lastTurnByChi]
   )
-  const [draft, setDraft] = useState('')
   const [shown, setShown] = useState<string | null>(null)
   const end = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
@@ -181,7 +197,7 @@ function SimpleChatSession({
     updateSimplePrefs((p) => ({ ...p, seenRoutines: [...new Set([...p.seenRoutines, id])] }))
   const change = (card: RoutineCardData): void => {
     seen(card.id)
-    setDraft(`Change the routine “${card.name}”: `)
+    setDraft(botKey, `Change the routine “${card.name}”: `)
     composer.current?.focus()
   }
   const turnOff = (card: RoutineCardData): void => {
@@ -197,19 +213,12 @@ function SimpleChatSession({
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
   }, [chat.items, chat.cards, routineCardsShown, showLimit])
-  // A message that didn't go stays in the box with a visible reason, never silently (CEO review).
-  const [notSent, setNotSent] = useState(false)
-  const submit = (): void => {
-    if (!draft.trim()) {
-      return
-    }
-    if (chat.send(draft)) {
-      setDraft('')
-      setNotSent(false)
+  const submit = (text: string): boolean => {
+    const taken = sendOrGiveBack(text)
+    if (taken) {
       setSentHere(true)
-    } else {
-      setNotSent(true)
     }
+    return taken
   }
   return (
     <NativeChatBotKickoffContext.Provider value={kickoff}>
@@ -235,6 +244,7 @@ function SimpleChatSession({
                 onSelectBot={onSelectBot}
               />
             ))}
+          <WaitingMessages waiting={chat.waiting} botName={bot.name} />
           {chat.limit && showLimit && (
             <div className="rounded-2xl border bg-card p-4" data-simple-limit-card>
               <div className="text-[15px] font-medium">
@@ -316,27 +326,14 @@ function SimpleChatSession({
           <div ref={end} />
         </div>
       </div>
-      <div className="shrink-0 px-6 pb-5">
-        <textarea
-          ref={composer}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              submit()
-            }
-          }}
-          rows={2}
-          placeholder={`Message ${bot.name}…`}
-          className="mx-auto block w-full max-w-[720px] resize-none rounded-2xl border bg-background px-4 py-3 text-[15px] outline-none focus:ring-2 focus:ring-ring"
-        />
-        {notSent && (
-          <div className="mx-auto mt-1 max-w-[720px] text-xs text-destructive">
-            Not sent. Press Enter to try again.
-          </div>
-        )}
-      </div>
+      <Composer
+        boxRef={composer}
+        draftKey={botKey}
+        botName={bot.name}
+        serverName={serverName}
+        offline={offline}
+        send={submit}
+      />
     </NativeChatBotKickoffContext.Provider>
   )
 }
@@ -357,9 +354,10 @@ function ChatItem({
   switch (item.kind) {
     case 'from-me':
       return (
-        <div className="ml-auto max-w-[80%] whitespace-pre-wrap rounded-2xl bg-accent px-4 py-2 text-[15px]">
-          {item.text}
-        </div>
+        <MyMessage
+          text={item.text}
+          note={item.unsent ? `Not sent: ${bot.name} never got this.` : undefined}
+        />
       )
     case 'from-bot':
       return (
