@@ -84,7 +84,74 @@ describe('handoverMessage', () => {
   })
 })
 
+describe('handoverMessage for an ordinary brain switch', () => {
+  const swap = { botName: 'Gig Bot', fromBrain: 'Claude', toBrain: 'DeepSeek · free' }
+  const WAIT =
+    'There’s nothing new to do yet. Say in one line that you’re caught up, then wait for what I ask next.'
+
+  it('recaps a finished chat and asks the new brain only to say it is caught up', () => {
+    expect(
+      handoverMessage({
+        ...swap,
+        lastTurnByChi: true,
+        items: [me('1', 'List my May gigs'), bot('2', 'You have three.')]
+      })
+    ).toBe(
+      'I’ve switched this bot’s brain from Claude to DeepSeek. Here’s where we were:\n\n' +
+        'Me: List my May gigs\n' +
+        `Gig Bot: You have three.\n\n${WAIT}`
+    )
+  })
+
+  it('carries on with a request Chi made that the old brain had not answered', () => {
+    expect(
+      handoverMessage({
+        ...swap,
+        lastTurnByChi: true,
+        items: [
+          me('1', 'List my May gigs'),
+          bot('2', 'You have three.'),
+          me('3', 'Draft the timeline')
+        ]
+      })
+    ).toBe(
+      'I’ve switched this bot’s brain from Claude to DeepSeek. Here’s where we were:\n\n' +
+        'Me: List my May gigs\n' +
+        'Gig Bot: You have three.\n\n' +
+        'Please carry on with: Draft the timeline'
+    )
+  })
+
+  it('never carries on with an old message when a routine started the last turn', () => {
+    const text = handoverMessage({ ...swap, lastTurnByChi: false, items: [me('1', 'Old request')] })
+    expect(text).not.toContain('Please carry on with')
+    expect(text?.endsWith(WAIT)).toBe(true)
+  })
+
+  it('sends nothing when the chat has no talk yet', () => {
+    expect(
+      handoverMessage({ ...swap, lastTurnByChi: true, items: [{ kind: 'working' }] })
+    ).toBeNull()
+  })
+})
+
 describe('readHandover', () => {
+  it('reads back a brain switch, with both brains’ short names', () => {
+    for (const lastTurnByChi of [true, false]) {
+      for (const items of [[me('1', 'a')], [me('1', 'a'), bot('2', 'b')]]) {
+        const text =
+          handoverMessage({
+            botName: 'Gig Bot',
+            fromBrain: 'DeepSeek · free',
+            toBrain: 'Gemini · free',
+            lastTurnByChi,
+            items
+          }) ?? ''
+        expect(readHandover(text)).toEqual({ fromBrain: 'DeepSeek', toBrain: 'Gemini' })
+      }
+    }
+  })
+
   it('reads back every message handoverMessage writes, with the brain’s short name', () => {
     const shapes = [
       [me('1', 'Hello')],
@@ -94,7 +161,7 @@ describe('readHandover', () => {
     for (const items of shapes) {
       for (const lastTurnByChi of [true, false]) {
         const text = handoverMessage({ ...base, items, lastTurnByChi }) ?? ''
-        expect(readHandover(text)).toEqual({ fromBrain: 'DeepSeek' })
+        expect(readHandover(text)).toEqual({ fromBrain: 'DeepSeek', toBrain: null })
       }
     }
   })
@@ -102,14 +169,22 @@ describe('readHandover', () => {
   it('is null for ordinary messages', () => {
     expect(readHandover('Hello')).toBeNull()
     expect(readHandover('I’m moving this over to the new folder')).toBeNull()
+    expect(readHandover('I’ve switched this bot’s brain off for now.')).toBeNull()
+    expect(readHandover('Note: I’ve switched this bot’s brain from Claude to DeepSeek.')).toBeNull()
     expect(readHandover('')).toBeNull()
   })
 })
 
 describe('takeHandover', () => {
   it('sends only in a different (new) chat', () => {
-    expect(takeHandover(undefined, 's2')).toBeNull()
-    expect(takeHandover({ fromSession: 's1', text: 'go' }, 's1')).toBeNull()
-    expect(takeHandover({ fromSession: 's1', text: 'go' }, 's2')).toBe('go')
+    expect(takeHandover(undefined, 's2', 1000)).toBeNull()
+    expect(takeHandover({ fromSession: 's1', text: 'go', at: 1000 }, 's1', 1000)).toBeNull()
+    expect(takeHandover({ fromSession: 's1', text: 'go', at: 1000 }, 's2', 1000)).toBe('go')
+  })
+
+  it('drops a recap that waited too long: the new chat it was for never opened', () => {
+    const pending = { fromSession: 's1', text: 'go', at: 1000 }
+    expect(takeHandover(pending, 's2', 1000 + 5 * 60_000)).toBe('go')
+    expect(takeHandover(pending, 's2', 1000 + 5 * 60_000 + 1)).toBeNull()
   })
 })

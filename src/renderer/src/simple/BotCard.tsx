@@ -11,6 +11,7 @@ import {
   DialogTitle,
   BotHostedAddProjectDialog,
   ImeInput,
+  botRefKey,
   cn,
   openBotChat,
   updateBot,
@@ -24,6 +25,7 @@ import { BRAINS, currentBrain, type Brain } from './brains'
 import { OpenCodeAskBlocked } from './ensure-opencode-asks'
 import { RAINBOW } from './rainbow'
 import { reportSimpleError } from './report-error'
+import { dropRecap, queueSwitchRecap } from './chat/switch-recap'
 import { switchBrain } from './switch-brain'
 
 function reportBrainSwitchError(error: unknown): void {
@@ -100,15 +102,23 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
   const [confirming, setConfirming] = useState<Brain | null>(null)
   // switchBrain writes OpenCode's ask rules first, or refuses; a failed open of the new chat is
   // shown but doesn't undo the switch. Opening it is what Orca's own switch does.
+  const inUse = currentBrain(bot)
   const switchTo = (brain: Brain): void => {
+    // The new chat opens with "here's where we were" (design §4, "A recap on every brain switch").
+    const key = botRefKey(bot)
+    if (inUse && inUse.id !== brain.id) {
+      queueSwitchRecap(key, { botName: bot.name, fromBrain: inUse.label, toBrain: brain.label })
+    }
     switchBrain(bot, brain, home)
       .then(
         () => openBotChat(bot).catch(reportSimpleError('open the new chat')),
-        reportBrainSwitchError
+        (error: unknown) => {
+          dropRecap(key)
+          reportBrainSwitchError(error)
+        }
       )
       .catch(reportSimpleError('change the brain'))
   }
-  const inUse = currentBrain(bot)
   return (
     <Dialog
       open={open}
@@ -214,7 +224,9 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
               <DialogTitle>
                 Switch {bot.name} to {confirming?.label}?
               </DialogTitle>
-              <DialogDescription>This starts a fresh chat.</DialogDescription>
+              <DialogDescription>
+                This starts a fresh chat and brings the last few messages along.
+              </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <DialogCancel>Cancel</DialogCancel>

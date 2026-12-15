@@ -17,6 +17,7 @@ import { BotIcon } from '../BotIcon'
 import { switchBrain } from '../switch-brain'
 import { useBotSessionId, useSimpleChat } from '../use-simple-chat'
 import { handoverMessage, takeHandover } from './finish-on-claude'
+import { offerRecap, pendingHandover } from './switch-recap'
 import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
 import { MakeBotCard } from './MakeBotCard'
 import { RoutineCard } from './RoutineCard'
@@ -25,9 +26,6 @@ import type { SimpleChatItem } from './simplify-chat'
 
 // A constant, not inline JSX text: the apostrophe trips react/no-unescaped-entities.
 const COULDNT_OPEN = "Couldn't open this chat."
-
-// Module level: survives SimpleChatSession re-keying on the new chat id the brain switch makes.
-const pendingHandover = new Map<string, { fromSession: string; text: string }>()
 
 type Props = {
   bot: Bot
@@ -148,7 +146,7 @@ function SimpleChatSession({
       lastTurnByChi: chat.lastTurnByChi
     })
     if (text) {
-      pendingHandover.set(key, { fromSession: sessionId, text })
+      pendingHandover.set(key, { fromSession: sessionId, text, at: Date.now() })
     }
     // Claude needs no rules file, so this switches straight away.
     switchBrain(bot, claude, null)
@@ -167,6 +165,13 @@ function SimpleChatSession({
       pendingHandover.delete(key)
     }
   }, [bot, sessionId, chat])
+  // What a brain switch from the bot's card recaps: this chat's talk, as it stands at the switch.
+  const botKey = botRefKey(bot)
+  const { items, lastTurnByChi } = chat
+  useEffect(
+    () => offerRecap(botKey, () => ({ sessionId, items, lastTurnByChi })),
+    [botKey, sessionId, items, lastTurnByChi]
+  )
   const [draft, setDraft] = useState('')
   const [shown, setShown] = useState<string | null>(null)
   const end = useRef<HTMLDivElement>(null)
@@ -397,7 +402,9 @@ function ChatItem({
     case 'handover':
       return (
         <div className="text-sm text-muted-foreground" data-simple-handover>
-          Moved to Claude — {item.fromBrain} ran out for today.
+          {item.toBrain
+            ? `Switched from ${item.fromBrain} to ${item.toBrain}, with a recap.`
+            : `Moved to Claude — ${item.fromBrain} ran out for today.`}
         </div>
       )
     case 'working':

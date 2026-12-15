@@ -35,7 +35,7 @@ export type SimpleChatItem =
   /** An Orca bot card (connector offer, Google setup…) the simple window can't draw. */
   | { kind: 'needs-you'; id: string; text: string }
   /** The recap sent to Claude when a free brain ran out: Chi didn't type it, so it is a quiet line. */
-  | { kind: 'handover'; id: string; fromBrain: string }
+  | { kind: 'handover'; id: string; fromBrain: string; toBrain?: string }
   | { kind: 'working' }
   /** The bot is paused on an OK card Chi hasn't answered: it isn't working, it's waiting on him. */
   | { kind: 'waiting-for-ok' }
@@ -144,7 +144,8 @@ export function simplifyChat(
       const t = words(m, hasCard)
       const handover = readHandover(t)
       if (handover) {
-        items.push({ kind: 'handover', id: m.id, fromBrain: handover.fromBrain })
+        const to = handover.toBrain ? { toBrain: handover.toBrain } : {}
+        items.push({ kind: 'handover', id: m.id, fromBrain: handover.fromBrain, ...to })
       } else if (t) {
         items.push({ kind: 'from-me', id: m.id, text: t })
       }

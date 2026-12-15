@@ -31,6 +31,19 @@ describe('summaryPreview', () => {
   it('collapses whitespace to one line', () => {
     expect(summaryPreview({ lastAssistantMessage: 'a\n\nb   c' })).toBe('a b c')
   })
+  it('never shows a brain-switch recap as something Chi said', () => {
+    expect(
+      summaryPreview({
+        latestPrompt:
+          'I’ve switched this bot’s brain from Claude to DeepSeek. Here’s where we were: Me: hi'
+      })
+    ).toBe('Catching up on its new brain…')
+    expect(
+      summaryPreview({
+        latestPrompt: 'I’m moving this over from DeepSeek, which ran out for today. Here’s where'
+      })
+    ).toBe('Catching up on its new brain…')
+  })
   it('is null with nothing to show', () => {
     expect(summaryPreview(undefined)).toBeNull()
     expect(summaryPreview({ latestPrompt: '' })).toBeNull()
