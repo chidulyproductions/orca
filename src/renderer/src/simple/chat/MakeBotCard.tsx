@@ -16,7 +16,13 @@ import { nextRainbowColor, rainbowColours } from '../rainbow'
 import { reportSimpleError } from '../report-error'
 import { startRoutineBaseline } from '../use-bot-routines'
 import { canUndoMade, makeBotMode } from './make-bot-mode'
-import { claimAutoMake, readMakeBotRun, runMakeBot, subscribeMakeBotRuns } from './make-bot-runs'
+import {
+  claimAutoMake,
+  readMakeBotRun,
+  runMakeBot,
+  subscribeMakeBotRuns,
+  wasAutoMade
+} from './make-bot-runs'
 
 type Props = {
   offer: BotCreateOfferRecord
@@ -24,7 +30,9 @@ type Props = {
   cardId: string
   askedByChi: boolean
   arrivedWhileOpen: boolean
-  /** The first offer since the message that started the turn: only it can be made with no press. */
+  /** The chat is loaded and in touch with the bot's computer. */
+  caughtUp: boolean
+  /** The first offer of Chi's turn: only it can be made with no press. */
   firstInTurn: boolean
   proposer: Bot
   /** Selects a bot by its ref key. */
@@ -76,6 +84,7 @@ export function MakeBotCard({
   cardId,
   askedByChi,
   arrivedWhileOpen,
+  caughtUp,
   firstInTurn,
   proposer,
   onOpen
@@ -85,6 +94,9 @@ export function MakeBotCard({
   const answering = useNativeChatOffer(proposer.id, cardId)
   const key = `${proposer.hostId}:${offer.offerId}`
   const run = useSyncExternalStore(subscribeMakeBotRuns, () => readMakeBotRun(key))
+  // Once made here, later mail in the turn or a lost connection changes neither its line nor Undo.
+  const autoMade = useSyncExternalStore(subscribeMakeBotRuns, () => wasAutoMade(key))
+  const asked = askedByChi || autoMade
   const [undoing, setUndoing] = useState(false)
   const state = botCreateOfferState(
     offer,
@@ -92,7 +104,7 @@ export function MakeBotCard({
     bots.filter((b) => b.hostId === proposer.hostId)
   )
   const mode = makeBotMode(
-    { askedByChi, arrivedWhileOpen, firstInTurn, dismissed: answering.dismissed },
+    { askedByChi, arrivedWhileOpen, caughtUp, firstInTurn, dismissed: answering.dismissed },
     state.kind
   )
   const name = offer.proposal.name.trim()
@@ -134,7 +146,7 @@ export function MakeBotCard({
   }
 
   // Chi asked: a quiet line, no card.
-  if (askedByChi && mode !== 'ask') {
+  if (asked && (mode !== 'ask' || (autoMade && run !== 'failed'))) {
     return (
       <div className="text-sm text-muted-foreground" data-simple-make-bot>
         {mode === 'made' && madeKey ? (
@@ -174,7 +186,7 @@ export function MakeBotCard({
   return (
     <div className="rounded-2xl border bg-card p-4" data-simple-make-bot>
       <div className="text-[15px] font-medium">
-        {askedByChi ? `Make ${name} now?` : `${proposer.name} suggests a new bot: ${name}`}
+        {asked ? `Make ${name} now?` : `${proposer.name} suggests a new bot: ${name}`}
       </div>
       {mode === 'ask' && (
         <div className="mt-3 flex gap-2">

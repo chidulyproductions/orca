@@ -7,6 +7,8 @@ import {
   type AgentJournalSubmission
 } from '../orca'
 import { readHandover } from './finish-on-claude'
+import { commandOf } from './ok-cards'
+import { orcaCommandWords } from './orca-command'
 
 type Row = AgentJournalRenderItem
 
@@ -73,12 +75,54 @@ function steeredWords(row: Row, turnId: string): boolean {
   )
 }
 
-/** Whether the turn an approval belongs to was opened by Chi's own typed message, with nothing
- *  else in it: design §4, "Bots talking to each other". Read from the approval's own turn, as Orca
- *  reads it (the turn's opener, plus every message steered into it), never from "the last message
- *  in the chat": Chi typing while a card waits must not turn another bot's turn into his.
- *  False whenever the journal can't prove it: the approval names no turn, that turn's record isn't
- *  loaded or isn't the newest (the approval outlived its turn), or no opener is found. */
+type Turns = {
+  /** The bot's own rows, in order (sub-agents' left out). */
+  roots: Row[]
+  /** Every kind of turn record Orca writes, old chats' included; `index` is its place in `roots`. */
+  records: { id: string; index: number; openedItself: boolean }[]
+  /** The message that opened each turn, as Orca reads it. */
+  openers: ReadonlyMap<string, string>
+}
+
+function turnsOf(journal: readonly Row[], submissions: readonly AgentJournalSubmission[]): Turns {
+  const ordered = journal.toSorted(
+    (a, b) => a.sequence - b.sequence || (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0)
+  )
+  const roots = ordered.filter((row) => agentJournalItemSubagentId(row) === null)
+  const records = roots.flatMap((row, index) => {
+    const turn = readAgentJournalTurn(row.body)
+    return turn === null
+      ? []
+      : [{ id: row.itemId, index, openedItself: turn.userItemId === row.itemId }]
+  })
+  return { roots, records, openers: structuredAgentTurnAnchors(ordered, submissions) }
+}
+
+/** Whether Chi's own typed message opened this turn, with nothing else in it: design §4, "Bots
+ *  talking to each other". Read as Orca reads a turn (its opener, plus every message steered into
+ *  it), never from "the last message in the chat": Chi typing while a card waits must not turn
+ *  another bot's turn into his. False when the turn's record isn't loaded or has no opener. */
+function turnIsChis(turnId: string, { roots, records, openers }: Turns, here: ThisWindow): boolean {
+  const at = records.findIndex((record) => record.id === turnId)
+  // A turn the bot resumed by itself (a background task finished) names itself as its opener. Orca
+  // pins it on a message still on its way, which may be one Chi has just typed.
+  if (at === -1 || records[at]?.openedItself) {
+    return false
+  }
+  const previous = records[at - 1]?.index ?? -1
+  const openerId = openers.get(turnId)
+  // The opener must be Chi's own typed message (a card press or a slash command that opened the
+  // turn is not), and never one from before the turn record ahead of it.
+  const opener = roots.find((row, index) => row.itemId === openerId && index > previous)
+  return (
+    opener !== undefined &&
+    typedHere(opener, here) &&
+    roots.filter((row) => steeredWords(row, turnId)).every((row) => typedHere(row, here))
+  )
+}
+
+/** Whether the turn an approval belongs to is Chi's. The approval names its own turn; false when it
+ *  names none, or when that turn isn't the newest (the approval outlived its turn). */
 export function approvalTurnByChi(
   prompt: Pick<Row, 'turnScope'>,
   journal: readonly Row[],
@@ -89,25 +133,50 @@ export function approvalTurnByChi(
     return false
   }
   const turnId = prompt.turnScope.turnItemId
-  const ordered = journal.toSorted(
-    (a, b) => a.sequence - b.sequence || (a.sequenceIndex ?? 0) - (b.sequenceIndex ?? 0)
-  )
-  const roots = ordered.filter((row) => agentJournalItemSubagentId(row) === null)
-  // Every kind of turn record Orca writes, old chats' included.
-  const records = roots.flatMap((row, index) =>
-    readAgentJournalTurn(row.body) === null ? [] : [{ row, index }]
-  )
-  if (records.at(-1)?.row.itemId !== turnId) {
-    return false
+  const turns = turnsOf(journal, submissions)
+  return turns.records.at(-1)?.id === turnId && turnIsChis(turnId, turns, here)
+}
+
+/** The name in a command that is one plain `orca bot create --offer --name …`; null for anything
+ *  else, or when it can't be read with certainty. */
+function offeredName(row: Row): string | null {
+  const command = row.body.kind === 'tool-call' ? commandOf(row.body.input) : null
+  // Bots often break a long command over lines with a trailing backslash.
+  const words = command === null ? null : orcaCommandWords(command.replace(/\\\n\s*/g, ' '))
+  if (words?.[0] !== 'bot' || words[1] !== 'create' || !words.includes('--offer')) {
+    return null
   }
-  const previous = records.at(-2)?.index ?? -1
-  const openerId = structuredAgentTurnAnchors(ordered, submissions).get(turnId)
-  // The opener must be Chi's own typed message (a card press or a slash command that opened the
-  // turn is not), and never one from before the turn record ahead of it.
-  const opener = roots.find((row, index) => row.itemId === openerId && index > previous)
-  return (
-    opener !== undefined &&
-    typedHere(opener, here) &&
-    roots.filter((row) => steeredWords(row, turnId)).every((row) => typedHere(row, here))
-  )
+  const at = words.indexOf('--name')
+  const name = words[at + 1]
+  return at === -1 || name === undefined || words.lastIndexOf('--name') !== at ? null : name.trim()
+}
+
+/** The turn under way when an offer arrived, and whether the offer is proven to be from Chi's. */
+export type OfferTurn = { turnId: string; byChi: boolean }
+
+/** Reads which turn each bot offer in a journal came out of; null when no turn was under way. Orca
+ *  writes an offer into the chat without naming its turn, so it is traced: the command that made
+ *  the offer names its own turn, and that must be the turn under way when the offer arrived (a
+ *  command left running from an earlier turn is not). */
+export function offerTurnReader(
+  journal: readonly Row[],
+  submissions: readonly AgentJournalSubmission[],
+  here: ThisWindow
+): (itemId: string, botName: string) => OfferTurn | null {
+  // Worked out at the first offer, once: most chats have none, and a journal changes as it streams.
+  let read: Turns | null = null
+  return (itemId, botName) => {
+    const turns = (read ??= turnsOf(journal, submissions))
+    const at = turns.roots.findIndex((row) => row.itemId === itemId)
+    const underWay = turns.records.findLast((record) => record.index < at)
+    if (underWay === undefined) {
+      return null
+    }
+    const turnId = underWay.id
+    const scope = turns.roots
+      .slice(underWay.index + 1, at)
+      .findLast((row) => offeredName(row) === botName.trim())?.turnScope
+    const fromTurn = scope?.kind === 'turn' && scope.turnItemId === turnId
+    return { turnId, byChi: fromTurn && turnIsChis(turnId, turns, here) }
+  }
 }

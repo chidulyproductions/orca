@@ -12,14 +12,15 @@ import {
 import { botMailText } from './bot-mail-text'
 import { readHandover } from './finish-on-claude'
 import { notesLines } from './notes-lines'
+import type { OfferTurn } from './turn-by-chi'
 
 export type SimpleChatItem =
   /** `unsent`: the bot's computer took it, then refused it, so the bot never had it. */
   | { kind: 'from-me'; id: string; text: string; unsent?: true }
   | { kind: 'from-bot'; id: string; text: string }
-  /** A bot's offer to make a new bot. `askedByChi`: the turn it came in was started by Chi's own message.
-   *  `firstInTurn`: the first offer since the message that started the turn (at most one bot is made
-   *  per message). `messageId`: the message it came in, which Orca keys the card's answer by. */
+  /** A bot's offer to make a new bot. `askedByChi`: it came out of a turn Chi's own message started.
+   *  `firstInTurn`: the first offer of that turn (at most one bot is made per turn of his).
+   *  `messageId`: the message it came in, which Orca keys the card's answer by. */
   | {
       kind: 'make-bot'
       id: string
@@ -59,6 +60,10 @@ export type MailReader = (
   blocks: NativeChatMessage['blocks'],
   from: NativeChatMessage['from']
 ) => string
+
+/** The turn the offer in this message came out of (`offerTurnReader`). Never read from the messages
+ *  here: they don't say whose turn it is. */
+export type OfferTurnReader = (messageId: string, botName: string) => OfferTurn | null
 
 /** Orca tells a bot to answer `NO_REPLY` when it has nothing for its owner: that is never shown. */
 const spoken = (t: string): string => (isQuietBotResult(t) ? '' : stripQuietBotMarker(t))
@@ -128,24 +133,24 @@ export function lastTurnStartedByChi(messages: readonly NativeChatMessage[]): bo
  *  same as its `status`, whose 'error' only means the history read failed). */
 export function simplifyChat(
   messages: readonly NativeChatMessage[],
-  state: { working: boolean; stuck: boolean; waitingForOk: boolean },
+  state: {
+    working: boolean
+    stuck: boolean
+    waitingForOk: boolean
+    /** Without it every offer asks. */
+    offerTurn?: OfferTurnReader
+  },
   cardsOf: CardReader = nativeChatBotCardsOf,
   mailText: MailReader = botMailText
 ): SimpleChatItem[] {
   const hasCard = (b: NativeChatBotCardBlock): boolean => cardsOf(b).length > 0
   const items: SimpleChatItem[] = []
-  // Whether the latest user-side message was Chi's own; an offer made in his turn needs no card.
-  let askedByChi = false
-  // Offers seen since that message: only the first can be made without a press.
-  let offersInTurn = 0
+  // Turns that already led to an offer, proven or not: only a turn's first can need no press.
+  const offeredIn = new Set<string>()
   for (const m of messages) {
     // Sub-agent rows share the session timeline; only the bot's own thread belongs here.
     if (agentJournalItemSubagentId(m) !== null) {
       continue
-    }
-    if (startsTurn(m)) {
-      askedByChi = turnByChi(m)
-      offersInTurn = 0
     }
     if (typedByChi(m)) {
       const t = words(m, hasCard)
@@ -201,15 +206,18 @@ export function simplifyChat(
               lines: notesLines(card.value)
             })
           } else if (card.kind === 'createOffer') {
+            const turn = state.offerTurn?.(m.id, card.value.proposal.name) ?? null
             items.push({
               kind: 'make-bot',
               id: madeBot ? `${m.id}:${index}` : m.id,
               messageId: m.id,
               offer: card.value,
-              askedByChi,
-              firstInTurn: offersInTurn === 0
+              askedByChi: turn?.byChi === true,
+              firstInTurn: turn !== null && !offeredIn.has(turn.turnId)
             })
-            offersInTurn += 1
+            if (turn !== null) {
+              offeredIn.add(turn.turnId)
+            }
             madeBot = true
             break
           }

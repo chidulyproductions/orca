@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentJournalRenderItem } from '../orca'
+import {
+  agentJournalSubmissionKey,
+  type AgentJournalRenderItem,
+  type AgentJournalSubmission
+} from '../orca'
 import { handoverMessage } from './finish-on-claude'
-import { approvalTurnByChi, type ThisWindow } from './turn-by-chi'
+import { approvalTurnByChi, offerTurnReader, type ThisWindow } from './turn-by-chi'
 
 type Row = AgentJournalRenderItem
 let sequence = 0
@@ -215,5 +219,114 @@ describe('approvalTurnByChi for a bot on a server', () => {
     expect(byChi(approval('t1'), journal, [], unknown)).toBe(false)
     const blank = [from('u1', { by: 'device' }), turn('t1', 'u1')]
     expect(byChi(approval('t1'), blank, [], unknown)).toBe(false)
+  })
+})
+
+describe('offerTurnReader', () => {
+  const calls = (turnItemId: string, command: string, extra: object = {}): Row =>
+    row(
+      `call-${command.length}-${turnItemId}`,
+      { kind: 'tool-call', name: 'Bash', state: 'completed', input: { command } },
+      { ...inTurn(turnItemId), ...extra }
+    )
+  // The line Orca teaches bots, as Claude runs it (seen live 2026-12-16).
+  const line = (rest: string): string =>
+    `"\${ORCA_CLI_COMMAND:-orca}" bot create --offer ${rest} --purpose 'Keeps Chi'\\''s gigs'`
+  const makes = (turnItemId: string, extra: object = {}): Row =>
+    calls(turnItemId, line(`--name 'Gig Bot'`), extra)
+  // As Orca writes it: on the chat itself, naming no turn.
+  const offer = (id = 'offer'): Row =>
+    row(id, { kind: 'status', text: 'OFFER' }, { turnScope: { kind: 'thread' } })
+  const thisMac: ThisWindow = { on: 'this-mac' }
+  const read = (
+    journal: readonly Row[],
+    botName = 'Gig Bot',
+    here: ThisWindow = thisMac,
+    submissions: AgentJournalSubmission[] = []
+  ) => offerTurnReader(journal, submissions, here)('offer', botName)
+  const chis = (id: string) => ({ turnId: id, byChi: true })
+  const notChis = (id: string) => ({ turnId: id, byChi: false })
+  const start = [typed('u1'), turn('t1', 'u1')]
+
+  it('is Chi’s when his typed message opened the turn that made the offer', () => {
+    expect(read([...start, makes('t1'), offer()])).toEqual(chis('t1'))
+  })
+
+  it('is not his when another bot’s mail opened the turn and Chi typed while its card waited', () => {
+    const before = [mail('m1'), turn('t1', 'm1'), makes('t1')]
+    expect(read([...before, typed('u1'), offer()])).toEqual(notChis('t1'))
+    expect(read([...before, typed('u1', inTurn('t1')), offer()])).toEqual(notChis('t1'))
+  })
+
+  it('is not his when mail joined his turn, before or after the offer', () => {
+    const joined = mail('m1', inTurn('t1'))
+    expect(read([...start, joined, makes('t1'), offer()])).toEqual(notChis('t1'))
+    // Rows are numbered as they are made, so in place.
+    const after = [...start, makes('t1'), offer(), mail('m2', inTurn('t1'))]
+    expect(read(after)).toEqual(notChis('t1'))
+  })
+
+  it('is not his when a command left running from another turn lands in his', () => {
+    const journal = [mail('m1'), turn('t1', 'm1'), makes('t1'), typed('u1'), turn('t2', 'u1')]
+    expect(read([...journal, offer()])).toEqual(notChis('t2'))
+  })
+
+  it('is not mixed up by his own turn offering a bot with a longer name (review finding)', () => {
+    const left = [mail('m1'), turn('t1', 'm1'), calls('t1', `sleep 60; ${line(`--name 'Gig'`)}`)]
+    const his = [typed('u1'), turn('t2', 'u1'), calls('t2', line(`--name 'Gig Booker'`))]
+    expect(read([...left, ...his, offer()], 'Gig')).toEqual(notChis('t2'))
+  })
+
+  it('is not his when the bot resumed by itself while his message was on its way (review finding)', () => {
+    const pending = { clientMessageId: 'c1', dispatchState: 'pending', resolvedAt: null }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; the turn reader uses only these fields of a pending submission.
+    const submissions = [pending as unknown as AgentJournalSubmission]
+    const his = agentJournalSubmissionKey('c1')
+    const journal = [typed(his), turn('t1', 't1'), makes('t1'), offer()]
+    expect(read(journal, 'Gig Bot', thisMac, submissions)).toEqual(notChis('t1'))
+    expect(approvalTurnByChi(approval('t1'), journal, submissions, thisMac)).toBe(false)
+  })
+
+  it('stays his after later turns, whoever starts them', () => {
+    const journal = [...start, makes('t1'), offer(), mail('m1'), turn('t2', 'm1')]
+    expect(read(journal)).toEqual(chis('t1'))
+  })
+
+  it('is not his when no plain command in the turn made this offer', () => {
+    const others = [
+      [],
+      [calls('t1', line(`--name 'Other Bot'`))],
+      [calls('t1', './make.sh')],
+      [calls('t1', `echo hi; ${line(`--name 'Gig Bot'`)}`)],
+      [calls('t1', line(`--name 'Other' --name 'Gig Bot'`))],
+      [calls('t1', line(''))],
+      [makes('t1', { agentId: 'sub' })]
+    ]
+    for (const rows of others) {
+      expect(read([...start, ...rows, offer()])).toEqual(notChis('t1'))
+    }
+    // The command comes after the offer.
+    expect(read([...start, offer(), makes('t1')])).toEqual(notChis('t1'))
+  })
+
+  it('reads the name as bots write it: apostrophes, emoji, a command over several lines', () => {
+    const named: [string, string][] = [
+      ["Chi's Gigs", line(`--name 'Chi'\\''s Gigs'`)],
+      ['🎧', line(`--name '🎧'`)],
+      ['Gig Bot', `orca bot create --offer \\\n  --name "Gig Bot" \\\n  --purpose 'x'`]
+    ]
+    for (const [name, command] of named) {
+      expect(read([...start, calls('t1', command), offer()], name)).toEqual(chis('t1'))
+    }
+  })
+
+  it('knows no turn for an offer it can’t find or that came before any turn', () => {
+    expect(read(start)).toBeNull()
+    expect(read([offer(), typed('u2'), turn('t2', 'u2')])).toBeNull()
+  })
+
+  it('on a server, counts only what was typed in this window', () => {
+    const here: ThisWindow = { on: 'server', myDeviceId: 'this-mac-id' }
+    expect(read([...start, makes('t1'), offer()], 'Gig Bot', here)).toEqual(notChis('t1'))
   })
 })

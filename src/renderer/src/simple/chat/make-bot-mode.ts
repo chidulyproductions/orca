@@ -6,14 +6,15 @@ export type OfferStateKind = 'open' | 'created' | 'deleted' | 'nameTaken'
 export type MakeBotMode = 'make-now' | 'ask' | 'dismissed' | 'made' | 'removed' | 'name-taken'
 
 /** The safety rule: no bot is ever made without Chi asking. Only an offer from a turn Chi's own
- *  message started, still open, that arrived while this chat was open, is made at once; an old
- *  unanswered offer in the history, or one from a routine, another bot or a relayed message, asks.
- *  At most one bot is made per message Chi sends: only the turn's first offer (`firstInTurn`) can
- *  be made at once, and any later one in the same turn asks. */
+ *  message started (`offerTurnReader`), still open, that arrived while this chat was open and up to date, is
+ *  made at once; an old unanswered offer in the history, or one from a routine, another bot or a relayed
+ *  message, asks. At most one bot is made per turn of Chi's: only its first offer (`firstInTurn`)
+ *  can be made at once, and any later one in the same turn asks. */
 export function makeBotMode(
   item: {
     askedByChi: boolean
     arrivedWhileOpen: boolean
+    caughtUp: boolean
     firstInTurn: boolean
     dismissed: boolean
   },
@@ -24,7 +25,9 @@ export function makeBotMode(
       if (item.dismissed) {
         return 'dismissed'
       }
-      return item.askedByChi && item.arrivedWhileOpen && item.firstInTurn ? 'make-now' : 'ask'
+      return item.askedByChi && item.arrivedWhileOpen && item.caughtUp && item.firstInTurn
+        ? 'make-now'
+        : 'ask'
     case 'created':
       return 'made'
     case 'deleted':

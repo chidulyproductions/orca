@@ -33,7 +33,10 @@ describe('makeBotMode', () => {
     'askedByChi %s, arrived while open %s, offer %s → %s',
     (askedByChi, arrivedWhileOpen, state, mode) => {
       expect(
-        makeBotMode({ askedByChi, arrivedWhileOpen, firstInTurn: true, dismissed: false }, state)
+        makeBotMode(
+          { askedByChi, arrivedWhileOpen, caughtUp: true, firstInTurn: true, dismissed: false },
+          state
+        )
       ).toBe(mode)
     }
   )
@@ -42,7 +45,10 @@ describe('makeBotMode', () => {
     for (const askedByChi of [true, false]) {
       for (const arrivedWhileOpen of [true, false]) {
         expect(
-          makeBotMode({ askedByChi, arrivedWhileOpen, firstInTurn: true, dismissed: true }, 'open')
+          makeBotMode(
+            { askedByChi, arrivedWhileOpen, caughtUp: true, firstInTurn: true, dismissed: true },
+            'open'
+          )
         ).toBe('dismissed')
       }
     }
@@ -52,7 +58,13 @@ describe('makeBotMode', () => {
     const makes = cases.filter(
       ([a, w, s]) =>
         makeBotMode(
-          { askedByChi: a, arrivedWhileOpen: w, firstInTurn: true, dismissed: false },
+          {
+            askedByChi: a,
+            arrivedWhileOpen: w,
+            caughtUp: true,
+            firstInTurn: true,
+            dismissed: false
+          },
           s
         ) === 'make-now'
     )
@@ -62,7 +74,28 @@ describe('makeBotMode', () => {
   it('makes at most one bot per message Chi sends: a later offer in the same turn asks', () => {
     expect(
       makeBotMode(
-        { askedByChi: true, arrivedWhileOpen: true, firstInTurn: false, dismissed: false },
+        {
+          askedByChi: true,
+          arrivedWhileOpen: true,
+          caughtUp: true,
+          firstInTurn: false,
+          dismissed: false
+        },
+        'open'
+      )
+    ).toBe('ask')
+  })
+
+  it('asks while the chat is out of touch with the bot’s computer', () => {
+    expect(
+      makeBotMode(
+        {
+          askedByChi: true,
+          arrivedWhileOpen: true,
+          caughtUp: false,
+          firstInTurn: true,
+          dismissed: false
+        },
         'open'
       )
     ).toBe('ask')

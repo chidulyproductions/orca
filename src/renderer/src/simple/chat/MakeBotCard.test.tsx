@@ -4,11 +4,15 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot, BotCreateOfferRecord } from '../orca'
 import { MakeBotCard } from './MakeBotCard'
 
-const orca = vi.hoisted(() => ({
-  createBot: vi.fn(async () => ({ hostId: 'local', id: 'made' })),
-  deleteBot: vi.fn(async () => undefined),
-  dismiss: vi.fn()
-}))
+const orca = vi.hoisted(() => {
+  const state: { kind: string; botId?: string } = { kind: 'open' }
+  return {
+    createBot: vi.fn(async () => ({ hostId: 'local', id: 'made' })),
+    deleteBot: vi.fn(async () => undefined),
+    dismiss: vi.fn(),
+    state
+  }
+})
 
 const BOTS = vi.hoisted(() => [
   { hostId: 'local', id: 'chief', name: 'Chief of Staff', avatarColor: '#ef4444', createdAt: 1 }
@@ -20,8 +24,8 @@ vi.mock('../orca', () => ({
   createBot: orca.createBot,
   deleteBot: orca.deleteBot,
   botRefKey: (ref: { hostId: string; id: string }) => `${ref.hostId}:${ref.id}`,
-  // The offer is open: not accepted, and no bot has its name.
-  botCreateOfferState: () => ({ kind: 'open' }),
+  // Open (not accepted, and no bot has its name) unless a test says otherwise.
+  botCreateOfferState: () => orca.state,
   proposalCreateParams: (
     proposal: { name: string },
     agent: string,
@@ -40,6 +44,7 @@ const offer: BotCreateOfferRecord = {
 const proposer = { hostId: 'local', id: 'chief', name: 'Chief of Staff' } as Bot
 
 afterEach(() => {
+  orca.state = { kind: 'open' }
   cleanup()
   vi.clearAllMocks()
 })
@@ -51,6 +56,7 @@ it('an offer Chi did not ask for shows Make it / No thanks and makes nothing wit
       cardId="m1"
       askedByChi={false}
       arrivedWhileOpen
+      caughtUp
       firstInTurn
       proposer={proposer}
       onOpen={vi.fn()}
@@ -77,6 +83,7 @@ it('an old offer Chi asked for, already in the history, still asks', async () =>
       cardId="m2"
       askedByChi
       arrivedWhileOpen={false}
+      caughtUp
       firstInTurn
       proposer={proposer}
       onOpen={vi.fn()}
@@ -99,6 +106,7 @@ it('a second offer in the same turn Chi started asks instead of making a second 
       cardId="m4"
       askedByChi
       arrivedWhileOpen
+      caughtUp
       firstInTurn={false}
       proposer={proposer}
       onOpen={vi.fn()}
@@ -118,6 +126,7 @@ it('an offer Chi asked for that arrives while the chat is open is made once, wit
     cardId: 'm3',
     askedByChi: true,
     arrivedWhileOpen: true,
+    caughtUp: true,
     firstInTurn: true,
     proposer,
     onOpen: vi.fn()
@@ -146,4 +155,38 @@ it('an offer Chi asked for that arrives while the chat is open is made once, wit
   })
   expect(orca.createBot).toHaveBeenCalledTimes(1)
   expect(props.onOpen).not.toHaveBeenCalled()
+})
+
+it('a bot being made keeps its line, then its Undo, when mail joins or the connection drops', async () => {
+  const props = {
+    offer: { ...offer, offerId: 'offer-changes-later' },
+    cardId: 'm5',
+    arrivedWhileOpen: true,
+    firstInTurn: true,
+    proposer,
+    onOpen: vi.fn()
+  }
+  let done: (bot: { hostId: string; id: string }) => void = () => undefined
+  orca.createBot.mockImplementationOnce(() => new Promise((resolve) => (done = resolve)))
+  const { rerender } = render(<MakeBotCard {...props} askedByChi caughtUp />)
+  for (const later of [
+    { askedByChi: false, caughtUp: true },
+    { askedByChi: true, caughtUp: false }
+  ]) {
+    rerender(<MakeBotCard {...props} {...later} />)
+    expect(screen.getByText('Making Gig Timelines…')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /mak/i })).toBeNull()
+  }
+  await act(async () => {
+    done({ hostId: 'local', id: 'made' })
+    await Promise.resolve()
+  })
+  // Made, but the bot list hasn't been read again yet: no second "Make it" button.
+  rerender(<MakeBotCard {...props} askedByChi caughtUp={false} />)
+  expect(screen.queryByRole('button', { name: 'Make it' })).toBeNull()
+  orca.state = { kind: 'created', botId: 'made' }
+  rerender(<MakeBotCard {...props} askedByChi={false} caughtUp={false} />)
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
+  expect(screen.queryByText(/suggests/)).toBeNull()
+  expect(orca.createBot).toHaveBeenCalledTimes(1)
 })

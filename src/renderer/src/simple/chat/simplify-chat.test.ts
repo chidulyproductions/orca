@@ -163,7 +163,7 @@ describe('simplifyChat', () => {
           msg('system', [text('some other status')]),
           msg('assistant', [text('Here you go.')])
         ],
-        idle,
+        { ...idle, offerTurn: () => ({ turnId: 't1', byChi: true }) },
         readOffer
       )
       expect(items.map((i) => i.kind)).toEqual(['from-me', 'make-bot', 'from-bot'])
@@ -177,7 +177,7 @@ describe('simplifyChat', () => {
       })
     })
 
-    it('marks only the first offer after a message as firstInTurn, and starts again on the next message', () => {
+    it('marks only the first offer of each of Chi’s turns as firstInTurn, even if he types mid-turn', () => {
       const second = text('OFFER 2')
       const reader: CardReader = (block) =>
         block === offerLine || block === second ? [junk({ kind: 'createOffer', value: offer })] : []
@@ -185,12 +185,13 @@ describe('simplifyChat', () => {
         [
           msg('user', [text('make me two bots')]),
           msg('system', [offerLine], { id: 's1' }),
+          msg('user', [text('thanks')]),
           msg('system', [second], { id: 's2' }),
           msg('assistant', [offerLine, second], { id: 'a1' }),
           msg('user', [text('and another')]),
           msg('system', [second], { id: 's3' })
         ],
-        idle,
+        { ...idle, offerTurn: (id) => ({ turnId: id === 's3' ? 't2' : 't1', byChi: true }) },
         reader
       ).flatMap((i) => (i.kind === 'make-bot' ? [[i.id, i.firstInTurn]] : []))
       expect(items).toEqual([
@@ -202,45 +203,21 @@ describe('simplifyChat', () => {
       ])
     })
 
-    const askedBy = (...before: NativeChatMessage[]) =>
-      simplifyChat([...before, offerMsg()], idle, readOffer).find((i) => i.kind === 'make-bot')
-
-    it('is askedByChi when Chi’s own message started the turn', () => {
-      expect(askedBy(msg('user', [text('make a bot')]))).toMatchObject({ askedByChi: true })
+    it('asks when the offer can’t be traced to a turn of Chi’s, whatever the last message says', () => {
+      const items = simplifyChat([msg('user', [text('make a bot')]), offerMsg()], idle, readOffer)
+      expect(items[1]).toMatchObject({ kind: 'make-bot', askedByChi: false, firstInTurn: false })
     })
 
-    it.each<[string, Partial<NativeChatMessage>]>([
-      ['an automation run', { automationRun: junk({}) }],
-      ['another bot', { from: junk({}) }],
-      ['a relayed message', { asker: junk({}) }]
-    ])('is not askedByChi when %s started the turn', (_name, extra) => {
-      expect(
-        askedBy(msg('user', [text('make a bot')]), msg('user', [text('later')], extra))
-      ).toMatchObject({ askedByChi: false })
-    })
-
-    it('is not askedByChi when nothing user-side came before the offer', () => {
-      expect(askedBy()).toMatchObject({ askedByChi: false })
-    })
-
-    it('looks past a card answer, which does not start a new turn', () => {
-      expect(
-        askedBy(
-          msg('user', [text('make a bot')]),
-          msg('user', [text('ok')], { orcaNotice: 'card-answer' })
-        )
-      ).toMatchObject({ askedByChi: true })
-    })
-
-    it('is not askedByChi in the turn a handover started (Chi did not type it)', () => {
-      const handover =
-        handoverMessage({
-          items: [{ kind: 'from-me', id: 'x', text: 'make a bot' }],
-          botName: 'Gig Bot',
-          fromBrain: 'DeepSeek · free',
-          lastTurnByChi: true
-        }) ?? ''
-      expect(askedBy(msg('user', [text(handover)]))).toMatchObject({ askedByChi: false })
+    it('an offer that couldn’t be proven Chi’s still uses up its turn (review finding)', () => {
+      const items = simplifyChat(
+        [msg('system', [offerLine], { id: 'a' }), msg('system', [offerLine], { id: 'b' })],
+        { ...idle, offerTurn: (id) => ({ turnId: 't1', byChi: id === 'b' }) },
+        readOffer
+      )
+      expect(items).toMatchObject([
+        { askedByChi: false, firstInTurn: true },
+        { askedByChi: true, firstInTurn: false }
+      ])
     })
 
     it('keeps any other card on the status line as needs-you', () => {

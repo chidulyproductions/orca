@@ -18,7 +18,7 @@ import { mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-m
 import { noPressAnswer } from './chat/no-press'
 import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
-import { approvalTurnByChi } from './chat/turn-by-chi'
+import { approvalTurnByChi, offerTurnReader, type ThisWindow } from './chat/turn-by-chi'
 import { waitingMessages, type WaitingMessage } from './chat/waiting-messages'
 import { arrivedMessages } from './chat/arrived-messages'
 import { reportSimpleError } from './report-error'
@@ -105,6 +105,8 @@ export function useSimpleChat(
   items: SimpleChatItem[]
   /** The history's first read has come back (Orca's own 'ready'); before then `items` is empty. */
   historyLoaded: boolean
+  /** The chat is loaded and up to date; until then nothing is done for Chi without a press. */
+  caughtUp: boolean
   /** The cards Chi has to answer. What needs no press (design §4: mail under "Bots talking to each
    *  other", a list under "Looking without asking") is answered here and never listed, unless that
    *  answer didn't go. */
@@ -164,6 +166,11 @@ export function useSimpleChat(
   // Nothing is answered for Chi from a chat that is still loading or catching up: who opened the
   // turn, and what mail came in, are read from its rows.
   const caughtUp = historyLoaded && chat.readCurrent
+  const here = useMemo<ThisWindow>(
+    () =>
+      bot.hostId === LOCAL_EXECUTION_HOST_ID ? { on: 'this-mac' } : { on: 'server', myDeviceId },
+    [bot.hostId, myDeviceId]
+  )
   const cards = useMemo(() => {
     const tools: RunningTool[] = journal.flatMap((item) =>
       item.body.kind === 'tool-call' &&
@@ -189,14 +196,7 @@ export function useSimpleChat(
             ...who,
             sessionId,
             received,
-            turnByChi: approvalTurnByChi(
-              prompt,
-              journal,
-              submissions,
-              bot.hostId === LOCAL_EXECUTION_HOST_ID
-                ? { on: 'this-mac' }
-                : { on: 'server', myDeviceId }
-            )
+            turnByChi: approvalTurnByChi(prompt, journal, submissions, here)
           }) &&
           (mail.kind !== 'reply' || mayAnswerRequest(sessionId, mail.messageId, key))
       )
@@ -212,7 +212,7 @@ export function useSimpleChat(
     bot.hostId,
     bots,
     received,
-    myDeviceId,
+    here,
     serverName
   ])
   // What needs no press is answered once, here. One that didn't go (refused, failed, or still
@@ -265,14 +265,23 @@ export function useSimpleChat(
     [cards, notSent]
   )
   const waitingForOk = shown.length > 0
+  // The rows the messages on screen are drawn from.
+  const drawn = chat.journalItems
   const items = useMemo(
-    () => simplifyChat(messages, { working: chat.isWorking, stuck, waitingForOk }),
-    [messages, chat.isWorking, stuck, waitingForOk]
+    () =>
+      simplifyChat(messages, {
+        working: chat.isWorking,
+        stuck,
+        waitingForOk,
+        offerTurn: offerTurnReader(drawn, submissions, here)
+      }),
+    [messages, chat.isWorking, stuck, waitingForOk, drawn, submissions, here]
   )
   return {
     items,
     waiting: waitingMessages(chat.queuedMessages.cards),
     historyLoaded,
+    caughtUp,
     cards: shown,
     send: (text, onUnsent) =>
       chat.send(text, [], {

@@ -12,12 +12,14 @@ export function ChatItem({
   bot,
   color,
   arrived,
+  caughtUp,
   onSelectBot
 }: {
   item: SimpleChatItem
   bot: Bot
   color: string
   arrived: boolean
+  caughtUp: boolean
   onSelectBot: (key: string) => void
 }): React.JSX.Element {
   switch (item.kind) {
@@ -41,6 +43,7 @@ export function ChatItem({
           cardId={item.messageId}
           askedByChi={item.askedByChi}
           arrivedWhileOpen={arrived}
+          caughtUp={caughtUp}
           firstInTurn={item.firstInTurn}
           proposer={bot}
           onOpen={onSelectBot}

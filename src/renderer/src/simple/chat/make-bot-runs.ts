@@ -44,6 +44,11 @@ export function claimAutoMake(key: string): boolean {
   return true
 }
 
+/** Whether this window made the offer's bot with no press. */
+export function wasAutoMade(key: string): boolean {
+  return autoClaimed.has(key)
+}
+
 /** Colours being given to bots that are still being made. */
 export function coloursBeingMade(): string[] {
   return [...giving.values()]

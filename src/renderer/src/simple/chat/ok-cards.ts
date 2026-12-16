@@ -81,7 +81,7 @@ const stringField = (input: unknown, keys: readonly string[]): string | null => 
 }
 const pathOf = (input: unknown): string | null =>
   stringField(input, ['filePath', 'file_path', 'notebook_path', 'path'])
-const commandOf = (input: unknown): string | null => stringField(input, ['command', 'cmd'])
+export const commandOf = (input: unknown): string | null => stringField(input, ['command', 'cmd'])
 const fileName = (path: string): string => path.split(/[\\/]/).findLast(Boolean) ?? path
 
 // The approval's title is the path, maybe absolute where the tool call's is relative.
