@@ -46,6 +46,7 @@ export {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 export { botCreateHosts, type BotCreateHost } from '@/components/bots/bot-create-hosts'
+export { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 export { useAppStore } from '@/store'
 export { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 export { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'

@@ -15,6 +15,7 @@ import { BotIcon } from './BotIcon'
 import { ProfileRow } from './ProfileRow'
 import { SimpleChat } from './chat/SimpleChat'
 import { SimpleRoster } from './SimpleRoster'
+import { SmileWatcher } from './SmileWatcher'
 import { makeBot } from './create-bot'
 import { reportSimpleError } from './report-error'
 import { arrangeRoster } from './roster'
@@ -165,6 +166,9 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
         .map((b) => (
           <BackgroundOk key={botRefKey(b)} bot={b} />
         ))}
+      {bots.map((b) => (
+        <SmileWatcher key={botRefKey(b)} bot={b} open={botRefKey(b) === selectedKey} />
+      ))}
       {selected && card.open && (
         <BotCard
           bot={selected}

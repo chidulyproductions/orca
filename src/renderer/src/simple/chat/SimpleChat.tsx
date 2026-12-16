@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  BotItemMarkdown,
   NativeChatBotKickoffContext,
   botRefKey,
   cn,
@@ -12,22 +11,20 @@ import { BRAINS } from '../brains'
 import { reportSimpleError } from '../report-error'
 import { updateSimplePrefs } from '../simple-prefs-store'
 import { turnOffRoutine, useRoutineCards } from '../use-bot-routines'
-import { BotIcon } from '../BotIcon'
+import { LiveFace } from '../LiveFace'
 import { useOffline, useServerName } from '../use-computers'
 import { switchBrain } from '../switch-brain'
 import { useBotSessionId, useSimpleChat } from '../use-simple-chat'
+import { ChatItem } from './ChatItem'
 import { Composer } from './Composer'
-import { MyMessage } from './MyMessage'
 import { WaitingMessages } from './WaitingMessages'
 import { giveBack, setDraft, type Unsent } from './drafts'
 import { handoverMessage, takeHandover } from './finish-on-claude'
 import { offerRecap, pendingHandover } from './switch-recap'
 import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
-import { MakeBotCard } from './MakeBotCard'
 import { OpenAdvancedButton } from './OpenAdvancedButton'
 import { RoutineCard } from './RoutineCard'
 import { routineCardId, type RoutineCardData } from './routine-cards'
-import type { SimpleChatItem } from './simplify-chat'
 
 // A constant, not inline JSX text: the apostrophe trips react/no-unescaped-entities.
 const COULDNT_OPEN = "Couldn't open this chat."
@@ -46,7 +43,8 @@ export function SimpleChat({ bot, color, onOpenCard, onSelectBot }: Props): Reac
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col" data-simple-chat>
       <header className="flex h-14 shrink-0 items-center gap-3 border-b px-5 [-webkit-app-region:drag]">
-        <BotIcon color={color} size={32} />
+        {/* The header drags the window, which would swallow the hover. */}
+        <LiveFace bot={bot} color={color} size={32} className="[-webkit-app-region:no-drag]" />
         <button
           type="button"
           onClick={onOpenCard}
@@ -59,6 +57,7 @@ export function SimpleChat({ bot, color, onOpenCard, onSelectBot }: Props): Reac
         <SimpleChatSession
           key={sessionId}
           bot={bot}
+          color={color}
           sessionId={sessionId}
           onSelectBot={onSelectBot}
         />
@@ -84,10 +83,12 @@ export function SimpleChat({ bot, color, onOpenCard, onSelectBot }: Props): Reac
 
 function SimpleChatSession({
   bot,
+  color,
   sessionId,
   onSelectBot
 }: {
   bot: Bot
+  color: string
   sessionId: string
   onSelectBot: (key: string) => void
 }): React.JSX.Element {
@@ -232,6 +233,7 @@ function SimpleChatSession({
                 key={'id' in item ? item.id : item.kind}
                 item={item}
                 bot={bot}
+                color={color}
                 arrived={
                   item.kind === 'make-bot' &&
                   arrivedWhileOpen({
@@ -336,86 +338,4 @@ function SimpleChatSession({
       />
     </NativeChatBotKickoffContext.Provider>
   )
-}
-
-/** One row of the chat. Every kind is drawn on purpose: the switch is exhaustive, so a new kind
- *  can't fall into another kind's look (such as "got stuck") by accident. */
-function ChatItem({
-  item,
-  bot,
-  arrived,
-  onSelectBot
-}: {
-  item: SimpleChatItem
-  bot: Bot
-  arrived: boolean
-  onSelectBot: (key: string) => void
-}): React.JSX.Element {
-  switch (item.kind) {
-    case 'from-me':
-      return (
-        <MyMessage
-          text={item.text}
-          note={item.unsent ? `Not sent: ${bot.name} never got this.` : undefined}
-        />
-      )
-    case 'from-bot':
-      return (
-        <div className="max-w-[90%]">
-          <BotItemMarkdown text={item.text} className="text-[15px] leading-[22px]" />
-        </div>
-      )
-    case 'make-bot':
-      return (
-        <MakeBotCard
-          offer={item.offer}
-          cardId={item.messageId}
-          askedByChi={item.askedByChi}
-          arrivedWhileOpen={arrived}
-          firstInTurn={item.firstInTurn}
-          proposer={bot}
-          onOpen={onSelectBot}
-        />
-      )
-    case 'from-other-bot':
-      return (
-        <div className="max-w-[90%] border-l-2 pl-3" data-simple-bot-mail="in">
-          <div className="text-xs text-muted-foreground">From {item.botName ?? 'another bot'}</div>
-          <BotItemMarkdown text={item.text} className="text-[15px] leading-[22px]" />
-        </div>
-      )
-    case 'to-other-bot':
-      return (
-        <div className="text-sm text-muted-foreground" data-simple-bot-mail="out">
-          {item.text}
-        </div>
-      )
-    case 'notes':
-      return (
-        <div className="whitespace-pre-line text-sm text-muted-foreground" data-simple-notes>
-          {item.lines.join('\n')}
-        </div>
-      )
-    case 'needs-you':
-      return (
-        <div className="rounded-2xl border bg-card p-4" data-simple-ok-card>
-          <div className="text-[15px] font-medium">{item.text}</div>
-          <OpenAdvancedButton />
-        </div>
-      )
-    case 'handover':
-      return (
-        <div className="text-sm text-muted-foreground" data-simple-handover>
-          {item.toBrain
-            ? `Switched from ${item.fromBrain} to ${item.toBrain}, with a recap.`
-            : `Moved to Claude — ${item.fromBrain} ran out for today.`}
-        </div>
-      )
-    case 'working':
-      return <div className="text-sm text-muted-foreground">Working on it…</div>
-    case 'waiting-for-ok':
-      return <div className="text-sm text-muted-foreground">Waiting for your OK</div>
-    case 'stuck':
-      return <div className="text-sm text-destructive">{bot.name} got stuck. Try asking again.</div>
-  }
 }

@@ -1,4 +1,5 @@
 import { BotIcon } from './BotIcon'
+import { LiveFace } from './LiveFace'
 import { NewBotButton } from './NewBotButton'
 import { offlineText, type Computer } from './computers'
 import type { RosterBot } from './roster'
@@ -38,17 +39,6 @@ function Face({ bot, color, size }: { bot: Bot | undefined; color: string; size:
     <LiveFace bot={bot} color={color} size={size} />
   ) : (
     <BotIcon color={color} size={size} />
-  )
-}
-
-function LiveFace({ bot, color, size }: { bot: Bot; color: string; size: number }) {
-  const { dot } = useBotStatus(bot)
-  // A dot from before the server went out of reach may no longer be true, so none is shown.
-  const offline = useOffline(bot) !== null
-  return (
-    <span className={cn('flex shrink-0', offline && 'opacity-40')}>
-      <BotIcon color={color} size={size} dot={offline ? 'none' : dot} />
-    </span>
   )
 }
 

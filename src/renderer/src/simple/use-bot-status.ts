@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { summaryPreview, summaryStuck } from './bot-status'
 import {
+  botRefKey,
   botTarget,
   getStructuredAgentSessionStatusFeed,
   useListedBotItemsNeedingOwner,
+  type AgentSessionStatusSummary,
   type Bot
 } from './orca'
-import { botDot, type BotDot } from './status-dot'
+import { botAction, botLook, type BotLook } from './bot-look'
+import { useSmiling } from './done-smiles'
 
 const NO_UNSUBSCRIBE = (): void => {}
 
 /** One live subscription per row, to just this bot's session. */
 export function useBotStatus(bot: Bot): {
-  dot: BotDot
+  look: BotLook
+  /** What it is doing, in a few words. */
+  action: string
+  status: AgentSessionStatusSummary['status'] | undefined
+  outcome: AgentSessionStatusSummary['turnOutcome']
   preview: string | null
   /** The bot's chat is paused on an approval or a question. */
   waitingOnOk: boolean
@@ -33,8 +40,19 @@ export function useBotStatus(bot: Bot): {
     () => (sessionId ? feed.getSnapshot().get(sessionId) : undefined)
   )
   const needsYou = useListedBotItemsNeedingOwner(bot)
+  const smiling = useSmiling(botRefKey(bot))
+  const look = botLook({
+    status: summary?.status,
+    stuck: summaryStuck(summary),
+    needsYou,
+    usedTool: summary?.toolName !== undefined,
+    smiling
+  })
   return {
-    dot: botDot({ status: summary?.status, stuck: summaryStuck(summary), needsYou }),
+    look,
+    action: botAction(look, summary),
+    status: summary?.status,
+    outcome: summary?.turnOutcome,
     preview: summaryPreview(summary),
     waitingOnOk: summary?.status === 'attention'
   }

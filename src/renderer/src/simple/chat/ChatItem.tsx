@@ -1,0 +1,90 @@
+import { BotItemMarkdown, type Bot } from '../orca'
+import { LiveFace } from '../LiveFace'
+import { MakeBotCard } from './MakeBotCard'
+import { MyMessage } from './MyMessage'
+import { OpenAdvancedButton } from './OpenAdvancedButton'
+import type { SimpleChatItem } from './simplify-chat'
+
+/** One row of the chat. Every kind is drawn on purpose: the switch is exhaustive, so a new kind
+ *  can't fall into another kind's look (such as "got stuck") by accident. */
+export function ChatItem({
+  item,
+  bot,
+  color,
+  arrived,
+  onSelectBot
+}: {
+  item: SimpleChatItem
+  bot: Bot
+  color: string
+  arrived: boolean
+  onSelectBot: (key: string) => void
+}): React.JSX.Element {
+  switch (item.kind) {
+    case 'from-me':
+      return (
+        <MyMessage
+          text={item.text}
+          note={item.unsent ? `Not sent: ${bot.name} never got this.` : undefined}
+        />
+      )
+    case 'from-bot':
+      return (
+        <div className="max-w-[90%]">
+          <BotItemMarkdown text={item.text} className="text-[15px] leading-[22px]" />
+        </div>
+      )
+    case 'make-bot':
+      return (
+        <MakeBotCard
+          offer={item.offer}
+          cardId={item.messageId}
+          askedByChi={item.askedByChi}
+          arrivedWhileOpen={arrived}
+          firstInTurn={item.firstInTurn}
+          proposer={bot}
+          onOpen={onSelectBot}
+        />
+      )
+    case 'from-other-bot':
+      return (
+        <div className="max-w-[90%] border-l-2 pl-3" data-simple-bot-mail="in">
+          <div className="text-xs text-muted-foreground">From {item.botName ?? 'another bot'}</div>
+          <BotItemMarkdown text={item.text} className="text-[15px] leading-[22px]" />
+        </div>
+      )
+    case 'to-other-bot':
+      return (
+        <div className="text-sm text-muted-foreground" data-simple-bot-mail="out">
+          {item.text}
+        </div>
+      )
+    case 'notes':
+      return (
+        <div className="whitespace-pre-line text-sm text-muted-foreground" data-simple-notes>
+          {item.lines.join('\n')}
+        </div>
+      )
+    case 'needs-you':
+      return (
+        <div className="rounded-2xl border bg-card p-4" data-simple-ok-card>
+          <div className="text-[15px] font-medium">{item.text}</div>
+          <OpenAdvancedButton />
+        </div>
+      )
+    case 'handover':
+      return (
+        <div className="text-sm text-muted-foreground" data-simple-handover>
+          {item.toBrain
+            ? `Switched from ${item.fromBrain} to ${item.toBrain}, with a recap.`
+            : `Moved to Claude — ${item.fromBrain} ran out for today.`}
+        </div>
+      )
+    case 'working':
+      return <LiveFace bot={bot} color={color} size={28} atWork className="self-start" />
+    case 'waiting-for-ok':
+      return <div className="text-sm text-muted-foreground">Waiting for your OK</div>
+    case 'stuck':
+      return <div className="text-sm text-destructive">{bot.name} got stuck. Try asking again.</div>
+  }
+}

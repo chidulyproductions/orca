@@ -1,0 +1,243 @@
+/* Every length is a share of --size. Each look keeps its own shape with motion turned off. */
+[data-simple-icon] {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: var(--size);
+  height: var(--size);
+  border-radius: calc(var(--size) * 0.32);
+}
+
+[data-simple-eyes] {
+  position: absolute;
+  inset: 0;
+}
+
+[data-simple-eye] {
+  position: absolute;
+  top: calc(var(--size) * 0.34);
+  width: calc(var(--size) * 0.13);
+  height: calc(var(--size) * 0.26);
+  transform: rotate(14deg);
+}
+
+[data-simple-eye]:first-child {
+  left: calc(var(--size) * 0.34);
+}
+
+[data-simple-eye]:last-child {
+  left: calc(var(--size) * 0.56);
+}
+
+[data-simple-eye] > i {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #fff;
+}
+
+[data-simple-dot] {
+  position: absolute;
+  right: calc(var(--size) * -0.06);
+  bottom: calc(var(--size) * -0.06);
+  width: max(9px, calc(var(--size) * 0.26));
+  height: max(9px, calc(var(--size) * 0.26));
+  border-radius: 999px;
+}
+
+/* Thinking: looks up. */
+[data-simple-look='thinking'] [data-simple-eyes] {
+  transform: translateY(calc(var(--size) * -0.13));
+}
+
+[data-simple-look='thinking'] [data-simple-eye] > i {
+  transform: scaleY(0.82);
+}
+
+/* Working: looks down, reading. */
+[data-simple-look='working'] [data-simple-eyes] {
+  transform: translateY(calc(var(--size) * 0.13));
+}
+
+[data-simple-look='working'] [data-simple-eye] {
+  transform: none;
+}
+
+[data-simple-look='working'] [data-simple-eye] > i {
+  transform: scaleY(0.55);
+}
+
+/* Waiting on Chi: wide eyes, straight ahead. */
+[data-simple-look='waiting'] [data-simple-eye]:first-child {
+  transform: translateX(calc(var(--size) * -0.045));
+}
+
+[data-simple-look='waiting'] [data-simple-eye]:last-child {
+  transform: translateX(calc(var(--size) * 0.045));
+}
+
+[data-simple-look='waiting'] [data-simple-eye] > i {
+  transform: scale(1.5, 1.22);
+}
+
+/* Stuck: worried, slanted eyes. */
+[data-simple-look='stuck'] [data-simple-eye]:first-child {
+  transform: translateX(calc(var(--size) * -0.06)) rotate(58deg);
+}
+
+[data-simple-look='stuck'] [data-simple-eye]:last-child {
+  transform: translateX(calc(var(--size) * 0.06)) rotate(-58deg);
+}
+
+/* Done: smiling eyes. */
+[data-simple-look='done'] [data-simple-eye]:first-child {
+  transform: translateX(calc(var(--size) * -0.04));
+}
+
+[data-simple-look='done'] [data-simple-eye]:last-child {
+  transform: translateX(calc(var(--size) * 0.04));
+}
+
+[data-simple-look='done'] [data-simple-eye] > i {
+  inset: auto;
+  top: calc(var(--size) * 0.06);
+  left: calc(var(--size) * -0.055);
+  width: calc(var(--size) * 0.22);
+  height: calc(var(--size) * 0.13);
+  border: calc(var(--size) * 0.07) solid #fff;
+  border-bottom: 0;
+  border-radius: 999px 999px 0 0;
+  background: none;
+}
+
+/* A running animation redraws the window every frame, even while nothing moves. Only a bot at work
+   animates all the time; the looks that can last for days move for one beat (use-beat.ts). */
+@media (prefers-reduced-motion: no-preference) {
+  [data-simple-look='thinking'] {
+    animation: simple-bot-lean 3.2s ease-in-out infinite alternate;
+  }
+
+  [data-simple-look='thinking'] [data-simple-eyes] {
+    animation: simple-bot-drift 3.2s ease-in-out infinite alternate;
+  }
+
+  [data-simple-look='working'] {
+    animation: simple-bot-bob 0.75s ease-in-out infinite alternate;
+  }
+
+  [data-simple-look='working'] [data-simple-eyes] {
+    animation: simple-bot-read 1.5s linear infinite;
+  }
+
+  [data-simple-look='idle'][data-beat='glance'] [data-simple-eyes] {
+    animation: simple-bot-glance 1.6s ease-in-out;
+  }
+
+  [data-simple-look='idle'][data-beat='blink'] [data-simple-eye] > i {
+    animation: simple-bot-blink 0.28s;
+  }
+
+  [data-simple-look='waiting'][data-beat] {
+    animation: simple-bot-hop 1.1s ease-out;
+  }
+
+  [data-simple-look='waiting'][data-beat] [data-simple-eye] > i {
+    animation: simple-bot-wide-blink 0.28s 1.1s;
+  }
+
+  [data-simple-look='stuck'][data-beat] {
+    animation: simple-bot-shake 0.6s ease-in-out;
+  }
+
+  [data-simple-look='done'] {
+    animation: simple-bot-land 0.7s ease-out;
+  }
+}
+
+@keyframes simple-bot-blink {
+  50% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes simple-bot-glance {
+  20%,
+  80% {
+    transform: translateX(calc(var(--size) * -0.1));
+  }
+}
+
+@keyframes simple-bot-drift {
+  0%,
+  12% {
+    transform: translate(calc(var(--size) * -0.13), calc(var(--size) * -0.12));
+  }
+  88%,
+  100% {
+    transform: translate(calc(var(--size) * 0.12), calc(var(--size) * -0.15));
+  }
+}
+
+@keyframes simple-bot-read {
+  0%,
+  100% {
+    transform: translate(calc(var(--size) * -0.13), calc(var(--size) * 0.13));
+  }
+  82% {
+    transform: translate(calc(var(--size) * 0.11), calc(var(--size) * 0.13));
+  }
+}
+
+@keyframes simple-bot-wide-blink {
+  50% {
+    transform: scale(1.5, 0.12);
+  }
+}
+
+@keyframes simple-bot-lean {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes simple-bot-bob {
+  to {
+    transform: translateY(calc(var(--size) * -0.06));
+  }
+}
+
+@keyframes simple-bot-hop {
+  25% {
+    transform: translateY(calc(var(--size) * -0.16));
+  }
+  50% {
+    transform: none;
+  }
+  75% {
+    transform: translateY(calc(var(--size) * -0.1));
+  }
+}
+
+@keyframes simple-bot-shake {
+  17%,
+  50%,
+  83% {
+    transform: translateX(calc(var(--size) * -0.06));
+  }
+  33%,
+  67% {
+    transform: translateX(calc(var(--size) * 0.06));
+  }
+}
+
+@keyframes simple-bot-land {
+  35% {
+    transform: translateY(calc(var(--size) * -0.22));
+  }
+  70% {
+    transform: scale(1.06, 0.92);
+  }
+}
