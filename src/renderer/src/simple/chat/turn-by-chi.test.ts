@@ -41,11 +41,12 @@ const turn = (id: string, userItemId: string): Row =>
     { turnScope: { kind: 'thread' } }
   )
 const inTurn = (turnItemId: string): object => ({ turnScope: { kind: 'turn', turnItemId } })
-const approval = (turnItemId: string): Pick<Row, 'turnScope'> => inTurn(turnItemId)
+type Prompt = Parameters<typeof approvalTurnByChi>[0]
+const approval = (turnItemId: string): Prompt => inTurn(turnItemId)
 
 // A bot on this Mac unless the test says otherwise.
 const byChi = (
-  prompt: Pick<Row, 'turnScope'>,
+  prompt: Prompt,
   journal: readonly Row[],
   submissions: [],
   here: ThisWindow = { on: 'this-mac' }
@@ -55,6 +56,12 @@ describe('approvalTurnByChi', () => {
   it('is true when Chi’s own typed message opened the approval’s turn', () => {
     const journal = [typed('u1'), turn('t1', 'u1')]
     expect(byChi(approval('t1'), journal, [])).toBe(true)
+  })
+
+  it('is false for a sub-agent: Orca stamps its approval with whatever turn is open (review finding)', () => {
+    const journal = [mail('m1'), turn('t1', 'm1'), typed('u1'), turn('t2', 'u1')]
+    expect(byChi({ ...approval('t2'), agentId: 'left-from-t1' }, journal, [])).toBe(false)
+    expect(byChi(approval('t2'), journal, [])).toBe(true)
   })
 
   it('stays true after Chi presses a card or steers in his own turn', () => {

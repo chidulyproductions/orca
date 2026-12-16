@@ -1,4 +1,4 @@
-import { orcaCommandWords } from './orca-command'
+import { flagPairs, orcaCommandWords } from './orca-command'
 
 /** A bot's mail to another bot, read from the exact shell command an approval is for. */
 export type BotMailCommand =
@@ -21,25 +21,6 @@ export type BotMailCommand =
       body: string
     }
 
-/** Reads `--flag value` pairs, each flag at most once and only from `allowed`. */
-function flags(words: readonly string[], allowed: ReadonlySet<string>): Map<string, string> | null {
-  const out = new Map<string, string>()
-  for (let i = 0; i < words.length; i += 2) {
-    const flag = words[i]
-    const value = words[i + 1]
-    if (flag === undefined || value === undefined || !allowed.has(flag) || out.has(flag)) {
-      return null
-    }
-    // Orca's CLI reads any word starting with -- as a flag even where a value is due (quoted or
-    // not), so "--body --file=x" would attach a file. Such a value is never plain text.
-    if (value.startsWith('--')) {
-      return null
-    }
-    out.set(flag, value)
-  }
-  return out
-}
-
 // Left out on purpose, so a command using them still asks: --on / --on-client / --pairing-code /
 // --environment (another computer), --file / --item (sends files), --body-file (reads a file),
 // --chat, --priority, --interrupt, --delivery. --from is read, and checked by the rule: it must
@@ -59,7 +40,7 @@ export function readBotMailCommand(full: string): BotMailCommand | null {
     return null
   }
   if (verb === 'send') {
-    const f = flags(rest, SEND_FLAGS)
+    const f = flagPairs(rest, SEND_FLAGS)
     const to = f?.get('--to')
     const purpose = f?.get('--type')
     const subject = f?.get('--subject')
@@ -79,7 +60,7 @@ export function readBotMailCommand(full: string): BotMailCommand | null {
     }
   }
   if (verb === 'reply') {
-    const f = flags(rest, REPLY_FLAGS)
+    const f = flagPairs(rest, REPLY_FLAGS)
     const messageId = f?.get('--id')
     const body = f?.get('--body')
     if (!messageId || !/^[A-Za-z0-9_-]+$/.test(messageId) || body === undefined) {

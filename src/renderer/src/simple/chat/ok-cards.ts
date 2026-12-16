@@ -1,5 +1,6 @@
 import type { StructuredPromptItem } from '../orca'
 import { readBotMailCommand, type BotMailCommand } from './bot-mail-command'
+import { readBotOfferCommand, type BotOfferCommand } from './bot-offer-command'
 import { readLookOnlyCommand, type LookOnly } from './look-only-command'
 
 export type OkButton = { optionId: string; label: string; primary: boolean }
@@ -10,15 +11,17 @@ export type OkCard = {
   buttons: OkButton[]
   /** No buttons the simple window can offer: the card points Chi to Advanced instead. */
   openAdvanced?: true
-  /** What is being sent, always in view (bot mail only): who and what must not hide in details. */
+  /** What is being sent or suggested, always in view (bot mail and bot offers only): it must not
+   *  hide in details. */
   summary?: string
   /** The mail this approval would send to another bot, when its whole command is exactly that. */
   mail?: BotMailCommand
   /** The list this approval would only read, when its whole command is exactly that. */
   look?: LookOnly
-  /** With `mail` or `look`: the option that allows it this once. Set only when the window may
-   *  answer for Chi (see `mayAnswerFor`). A look then goes without a card; for mail the rule in
-   *  bot-mail-ok.ts decides. */
+  /** The new bot this approval would only suggest to Chi, when its whole command is exactly that. */
+  offer?: BotOfferCommand
+  /** With `mail`, `look` or `offer`: the option that allows it this once. Set only when the window
+   *  may answer for Chi (see `mayAnswerFor`); no-press.ts then decides whether it does. */
   allowOnceId?: string
 }
 
@@ -212,7 +215,7 @@ function mayAnswerFor(body: Approval): boolean {
   return body.toolName === 'Bash' && body.personOnly !== true && body.matchedAskRule === undefined
 }
 
-// Why Claude says it asked, for the plain list commands (seen live, 2026-12-14 and -15): its
+// Why Claude says it asked, for plain Orca commands (seen live, 2026-12-14 to -16): its
 // ordinary reason in ask mode, and the one for the taught "${ORCA_CLI_COMMAND:-orca}" form. A look
 // goes whoever started the turn, so any other reason (a hook, a rule the window can't see) is left
 // for Chi.
@@ -252,11 +255,17 @@ export function okCardOf(
         const worded = mailCard(mail, names)
         return { id: prompt.itemId, ...worded, detail: command, buttons, mail, ...answer }
       }
+      const plain = askedForAPlainReason(body) ? answer : {}
+      const offer = readBotOfferCommand(command)
+      if (offer) {
+        const summary = `${offer.name}: ${offer.purpose}`
+        const text = 'Wants to suggest a new bot'
+        return { id: prompt.itemId, text, summary, detail: command, buttons, offer, ...plain }
+      }
       const look = readLookOnlyCommand(command)
       if (look) {
         const text = LOOK_TEXT[look]
-        const go = askedForAPlainReason(body) ? answer : {}
-        return { id: prompt.itemId, text, detail: command, buttons, look, ...go }
+        return { id: prompt.itemId, text, detail: command, buttons, look, ...plain }
       }
     }
     const text =

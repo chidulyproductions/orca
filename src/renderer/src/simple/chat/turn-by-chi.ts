@@ -122,14 +122,15 @@ function turnIsChis(turnId: string, { roots, records, openers }: Turns, here: Th
 }
 
 /** Whether the turn an approval belongs to is Chi's. The approval names its own turn; false when it
- *  names none, or when that turn isn't the newest (the approval outlived its turn). */
+ *  names none, when that turn isn't the newest (the approval outlived its turn), or for a sub-agent:
+ *  one left running from another bot's turn is stamped with whatever turn is open now. */
 export function approvalTurnByChi(
-  prompt: Pick<Row, 'turnScope'>,
+  prompt: Pick<Row, 'turnScope' | 'agentId' | 'parentAgentId' | 'producerKind'>,
   journal: readonly Row[],
   submissions: readonly AgentJournalSubmission[],
   here: ThisWindow
 ): boolean {
-  if (prompt.turnScope?.kind !== 'turn') {
+  if (prompt.turnScope?.kind !== 'turn' || agentJournalItemSubagentId(prompt) !== null) {
     return false
   }
   const turnId = prompt.turnScope.turnItemId

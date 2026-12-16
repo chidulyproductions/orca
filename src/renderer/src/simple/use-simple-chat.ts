@@ -108,7 +108,7 @@ export function useSimpleChat(
   /** The chat is loaded and up to date; until then nothing is done for Chi without a press. */
   caughtUp: boolean
   /** The cards Chi has to answer. What needs no press (design §4: mail under "Bots talking to each
-   *  other", a list under "Looking without asking") is answered here and never listed, unless that
+   *  other", a list under "Looking without asking", a suggested bot under "Making a bot") is answered here and never listed, unless that
    *  answer didn't go. */
   cards: { card: OkCard; prompt: StructuredPromptItem }[]
   /** Chi's messages the bot hasn't been given yet, after everything in `items`. */
@@ -188,6 +188,7 @@ export function useSimpleChat(
       const card = okCardOf(prompt, tools, names, serverName ?? undefined)
       // A card that comes back at a new revision is a new ask.
       const key = `${prompt.itemId}:${prompt.revision}`
+      const turnByChi = (): boolean => approvalTurnByChi(prompt, journal, submissions, here)
       const flowsWith = noPressAnswer(
         card,
         caughtUp,
@@ -196,9 +197,10 @@ export function useSimpleChat(
             ...who,
             sessionId,
             received,
-            turnByChi: approvalTurnByChi(prompt, journal, submissions, here)
+            turnByChi: turnByChi()
           }) &&
-          (mail.kind !== 'reply' || mayAnswerRequest(sessionId, mail.messageId, key))
+          (mail.kind !== 'reply' || mayAnswerRequest(sessionId, mail.messageId, key)),
+        turnByChi
       )
       return { card, prompt, key, flowsWith }
     })
