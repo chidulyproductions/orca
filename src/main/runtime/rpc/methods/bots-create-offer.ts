@@ -288,7 +288,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     const agentLabel = setup ? ` on ${setup}` : ''
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${agentLabel}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`
+      message: `Your owner now sees ${proposal.name}${agentLabel} in this chat, and Orca shows them there whether it is made or waiting for their yes. Tell them what it is for; don’t say whether it exists yet or what to press. Once made, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`
     }
   }
 })
