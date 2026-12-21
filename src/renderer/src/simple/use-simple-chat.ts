@@ -6,6 +6,8 @@ import {
   botTarget,
   getStructuredAgentSessionStatusFeed,
   openBotChat,
+  readBotHomeDir,
+  useBotHome,
   useBots,
   useStructuredPromptResponseHold,
   useStructuredAgentSession,
@@ -16,6 +18,7 @@ import { currentBrain } from './brains'
 import { freeLimitHit } from './chat/free-limit'
 import { mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
 import { noPressAnswer } from './chat/no-press'
+import { notesFileIsReal } from './chat/notes-links'
 import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
 import { approvalTurnByChi, offerTurnReader, type ThisWindow } from './chat/turn-by-chi'
@@ -81,6 +84,8 @@ function useUsageLimit(bot: Bot, sessionId: string): boolean {
   return summary?.usageLimitContinue !== undefined
 }
 
+const LINKED_TEXT = 'Wants to write through a link that may lead outside its own folder'
+
 // A card the window answered itself that is still there after this long is shown to Chi after all.
 const UNANSWERED_AFTER_MS = 20_000
 
@@ -108,8 +113,9 @@ export function useSimpleChat(
   /** The chat is loaded and up to date; until then nothing is done for Chi without a press. */
   caughtUp: boolean
   /** The cards Chi has to answer. What needs no press (design §4: mail under "Bots talking to each
-   *  other", a list under "Looking without asking", a suggested bot under "Making a bot") is answered here and never listed, unless that
-   *  answer didn't go. */
+   *  other", a list under "Looking without asking", a suggested bot under "Making a bot", its own
+   *  notes under "Saving its own notes without asking") is answered here and never listed, unless
+   *  that answer didn't go. */
   cards: { card: OkCard; prompt: StructuredPromptItem }[]
   /** Chi's messages the bot hasn't been given yet, after everything in `items`. */
   waiting: WaitingMessage[]
@@ -159,6 +165,10 @@ export function useSimpleChat(
   const bots = useBots()
   const myDeviceId = useMyDeviceId(bot)
   const serverName = useServerName(bot)
+  // Only a bot on Claude saves its notes without a press: a free brain's rules file sits in the
+  // same folder and its approvals name no tool.
+  const ownHome = useBotHome(bot)
+  const notesHome = bot.agent === 'claude' ? (ownHome?.folderPath ?? null) : null
   const received = useMemo(() => receivedBotMail(messages), [messages])
   // The bot's own running tool calls (sub-agents' left out): what an OpenCode approval is for.
   const journal = chat.liveJournalItems
@@ -185,7 +195,9 @@ export function useSimpleChat(
       asker: (messageId) => received.get(messageId) ?? null
     }
     return chat.prompts.map((prompt) => {
-      const card = okCardOf(prompt, tools, names, serverName ?? undefined)
+      // A helper the bot started is not the bot: its writes stay Chi's to press.
+      const home = agentJournalItemSubagentId(prompt) === null ? notesHome : null
+      const card = okCardOf(prompt, tools, names, serverName ?? undefined, home)
       // A card that comes back at a new revision is a new ask.
       const key = `${prompt.itemId}:${prompt.revision}`
       const turnByChi = (): boolean => approvalTurnByChi(prompt, journal, submissions, here)
@@ -215,12 +227,15 @@ export function useSimpleChat(
     bots,
     received,
     here,
-    serverName
+    serverName,
+    notesHome
   ])
   // What needs no press is answered once, here. One that didn't go (refused, failed, or still
   // waiting after a while) comes back as an ordinary card, so nothing is ever stuck behind a card
   // Chi can't see.
   const [notSent, setNotSent] = useState<ReadonlySet<string>>(() => new Set())
+  // Notes cards whose file turned out to be a link, or behind one.
+  const [linked, setLinked] = useState<ReadonlySet<string>>(() => new Set())
   // When each card was answered here.
   const tried = useRef(new Map<string, number>())
   const respond = hold.respond
@@ -248,11 +263,30 @@ export function useSimpleChat(
       }
       tried.current.set(key, Date.now())
       timers.push(setTimeout(failed, UNANSWERED_AFTER_MS))
-      void Promise.resolve(respond(prompt, { kind: 'option', optionId: flowsWith }))
-        .then((result) => {
-          if (result === null) {
-            failed()
+      const send = (): void => {
+        void Promise.resolve(respond(prompt, { kind: 'option', optionId: flowsWith }))
+          .then((result) => {
+            if (result === null) {
+              failed()
+            }
+          })
+          .catch(failed)
+      }
+      if (card.notes === undefined) {
+        send()
+        continue
+      }
+      // A notes file is looked at on the bot's disk first: a link there could lead anywhere.
+      const list = (folder: string): ReturnType<typeof readBotHomeDir> =>
+        ownHome ? readBotHomeDir(ownHome, folder) : Promise.reject(new Error('no home'))
+      void notesFileIsReal(card.notes.file, list)
+        .then((real) => {
+          if (real) {
+            send()
+            return
           }
+          setLinked((keys) => new Set([...keys, key]))
+          failed()
         })
         .catch(failed)
     }
@@ -261,10 +295,14 @@ export function useSimpleChat(
         clearTimeout(timer)
       }
     }
-  }, [cards, respond, sessionId])
+  }, [cards, respond, sessionId, ownHome])
   const shown = useMemo(
-    () => cards.filter((c) => c.flowsWith === null || notSent.has(c.key)),
-    [cards, notSent]
+    () =>
+      cards
+        .filter((c) => c.flowsWith === null || notSent.has(c.key))
+        // Said plainly: "save to its own notes" would be untrue of a file that is somewhere else.
+        .map((c) => (linked.has(c.key) ? { ...c, card: { ...c.card, text: LINKED_TEXT } } : c)),
+    [cards, notSent, linked]
   )
   const waitingForOk = shown.length > 0
   // The rows the messages on screen are drawn from.

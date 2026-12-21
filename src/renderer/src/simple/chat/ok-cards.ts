@@ -2,6 +2,7 @@ import type { StructuredPromptItem } from '../orca'
 import { readBotMailCommand, type BotMailCommand } from './bot-mail-command'
 import { readBotOfferCommand, type BotOfferCommand } from './bot-offer-command'
 import { readLookOnlyCommand, type LookOnly } from './look-only-command'
+import { readOwnNotesWrite } from './own-notes'
 
 export type OkButton = { optionId: string; label: string; primary: boolean }
 export type OkCard = {
@@ -20,8 +21,12 @@ export type OkCard = {
   look?: LookOnly
   /** The new bot this approval would only suggest to Chi, when its whole command is exactly that. */
   offer?: BotOfferCommand
-  /** With `mail`, `look` or `offer`: the option that allows it this once. Set only when the window
-   *  may answer for Chi (see `mayAnswerFor`); no-press.ts then decides whether it does. */
+  /** The bot's own notes this approval would save, when it writes exactly one of those files and
+   *  the window may answer it (see `mayAnswerNotes`); `file` is its path inside the bot's home. */
+  notes?: { file: string }
+  /** With `mail`, `look` or `offer`: the option that allows it this once, set only when the window
+   *  may answer for Chi (see `mayAnswerFor`); no-press.ts then decides whether it does. Always set
+   *  with `notes`. */
   allowOnceId?: string
 }
 
@@ -228,15 +233,31 @@ const PLAIN_ASK_REASONS: ReadonlySet<string> = new Set([
 const askedForAPlainReason = (body: Approval): boolean =>
   body.decisionReason === undefined || PLAIN_ASK_REASONS.has(body.decisionReason)
 
+/** Whether the window may answer a notes write for Chi: only when Orca gives no reason at all for
+ *  the ask, which is how Claude asks for a file inside the bot's own folder in ask mode (seen live,
+ *  2026-12-13 to -21). A path Claude itself places outside that folder comes with a reason, and
+ *  stays Chi's. Claude gives no reason for a link that leads out: notes-links.ts catches those. */
+function mayAnswerNotes(body: Approval): boolean {
+  return (
+    body.personOnly !== true &&
+    body.matchedAskRule === undefined &&
+    body.decisionReason === undefined &&
+    body.blockedPath === undefined &&
+    body.subject === undefined
+  )
+}
+
 /** An Orca prompt as Chi sees it: plain words first, the raw command or full path only as a
  *  detail. `tools`: the bot's running tool calls, which say what an OpenCode approval is.
- *  `place`: the computer it would run on.
+ *  `place`: the computer it would run on. `home`: the bot's own folder there, when the bot is on
+ *  Claude and the approval is its own (not a helper's); otherwise null.
  *  Always returns a card, so a prompt is never silently dropped. */
 export function okCardOf(
   prompt: StructuredPromptItem,
   tools: readonly RunningTool[] = [],
   names?: MailNames,
-  place = YOUR_MAC
+  place = YOUR_MAC,
+  home: string | null = null
 ): OkCard {
   const body = prompt.body
   if (body.kind === 'approval') {
@@ -274,7 +295,19 @@ export function okCardOf(
       approvalAction(body.title, body.toolName, tools, place) ??
       `Wants to run something on ${place}`
     // The real command when the window is sure of it: "Allow Bash?" tells Chi nothing.
-    return { id: prompt.itemId, text, detail: command ?? (body.title || null), buttons }
+    const card = { id: prompt.itemId, text, detail: command ?? (body.title || null), buttons }
+    // Worded like any other file card: until the disk has been looked at (notes-links.ts), the
+    // window doesn't claim the file is the bot's own.
+    const saved = mayAnswerNotes(body) ? readOwnNotesWrite(body.toolName, body.detail, home) : null
+    const allow = saved ? body.options.find((o) => o.intent === 'allow_once') : undefined
+    return saved && allow
+      ? {
+          ...card,
+          detail: saved.path,
+          notes: { file: saved.file },
+          allowOnceId: allow.id
+        }
+      : card
   }
   if (body.questions?.length) {
     return advancedCard(prompt.itemId, body.question || null)

@@ -32,6 +32,13 @@ describe('noPressAnswer', () => {
     expect(noPressAnswer({ ...offer, allowOnceId: undefined }, true, yes, yes)).toBeNull()
   })
 
+  it('answers a bot saving its own notes, whoever started the turn', () => {
+    const notes = card({ notes: { file: 'MEMORY.md' }, allowOnceId: 'a1' })
+    expect(noPressAnswer(notes, true, no, no)).toBe('a1')
+    expect(noPressAnswer(notes, false, yes, yes)).toBeNull()
+    expect(noPressAnswer({ ...notes, allowOnceId: undefined }, true, yes, yes)).toBeNull()
+  })
+
   it('never answers without an allow-once, from a chat still catching up, or any other card', () => {
     expect(noPressAnswer(card({ look: 'bots' }), true, yes, yes)).toBeNull()
     expect(noPressAnswer(card({ mail: MAIL }), true, yes, yes)).toBeNull()

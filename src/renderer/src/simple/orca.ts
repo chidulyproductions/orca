@@ -77,6 +77,7 @@ export { DialogCancel } from '@/components/ui/dialog-parts'
 export { Button } from '@/components/ui/button'
 export { useBotHome } from '@/components/settings/bots/use-bot-home-file'
 export {
+  readBotHomeDir,
   readBotHomeFile,
   writeBotHomeFile,
   type BotHome
