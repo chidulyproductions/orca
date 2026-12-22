@@ -254,14 +254,16 @@ function mayAnswerNotes(body: Approval): boolean {
 /** An Orca prompt as Chi sees it: plain words first, the raw command or full path only as a
  *  detail. `tools`: the bot's running tool calls, which say what an OpenCode approval is.
  *  `place`: the computer it would run on. `home`: the bot's own folder there, when the bot is on
- *  Claude and the approval is its own (not a helper's); otherwise null.
+ *  Claude and the approval is its own (not a helper's); otherwise null. `botHome`: that folder
+ *  for a helper's approval too, to say when a file is not in it.
  *  Always returns a card, so a prompt is never silently dropped. */
 export function okCardOf(
   prompt: StructuredPromptItem,
   tools: readonly RunningTool[] = [],
   names?: MailNames,
   place = YOUR_MAC,
-  home: string | null = null
+  home: string | null = null,
+  botHome: string | null = home
 ): OkCard {
   const body = prompt.body
   if (body.kind === 'approval') {
@@ -298,7 +300,7 @@ export function okCardOf(
       body.displayName ??
       approvalAction(body.title, body.toolName, tools, place) ??
       `Wants to run something on ${place}`
-    const file = readFileAsk(body)
+    const file = readFileAsk(body, botHome)
     // The real command or path when the window is sure of it: "Allow Bash?" tells Chi nothing.
     const card = {
       id: prompt.itemId,

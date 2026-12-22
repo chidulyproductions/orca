@@ -209,6 +209,19 @@ it('shows the card for a notes write by a helper the bot started', () => {
   expect(result.current.cards).toHaveLength(1)
 })
 
+it('warns on a helper’s card, as on the bot’s, when the file may not be in the bot’s folder', () => {
+  world.home.at = { folderPath: HOME }
+  chatWithNotesWrite(
+    { agentId: 'helper-1', parentAgentId: 'main', producerKind: 'subagent' },
+    '../chief-of-staff/SOUL.md'
+  )
+  const { result } = renderHook(() => useSimpleChat(bot, 's1'))
+  expect(result.current.cards[0]?.card.warning).toBe(
+    'The window can’t tell whether this file is in this bot’s own folder.'
+  )
+  expect(world.respond).not.toHaveBeenCalled()
+})
+
 it('shows the card for a notes write by a bot that is not on Claude', () => {
   world.home.at = { folderPath: HOME }
   chatWithNotesWrite()

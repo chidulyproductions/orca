@@ -197,7 +197,7 @@ export function useSimpleChat(
     return chat.prompts.map((prompt) => {
       // A helper the bot started is not the bot: its writes stay Chi's to press.
       const home = agentJournalItemSubagentId(prompt) === null ? notesHome : null
-      const card = okCardOf(prompt, tools, names, serverName ?? undefined, home)
+      const card = okCardOf(prompt, tools, names, serverName ?? undefined, home, notesHome)
       // A card that comes back at a new revision is a new ask.
       const key = `${prompt.itemId}:${prompt.revision}`
       const turnByChi = (): boolean => approvalTurnByChi(prompt, journal, submissions, here)
