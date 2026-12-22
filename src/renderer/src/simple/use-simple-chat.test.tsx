@@ -231,3 +231,35 @@ it('shows the card for a notes write by a bot that is not on Claude', () => {
   expect(world.list).not.toHaveBeenCalled()
   expect(result.current.cards).toHaveLength(1)
 })
+
+it('says where a free-brain bot’s file is, and still leaves its own notes to Chi', () => {
+  world.home.at = { folderPath: HOME }
+  const free: Bot = { ...bot, agent: 'opencode' }
+  const ask = (path: string, extra: object = {}): string[] => {
+    chatWithNotesWrite()
+    const options = [{ id: 'once', label: 'Allow once', intent: 'allow_once' }]
+    const body = { kind: 'approval', title: path, detail: null, options }
+    world.chat.prompts = [{ itemId: 'p1', revision: 1, sequence: 3, ...extra, body }]
+    world.chat.liveJournalItems = [
+      {
+        itemId: 'w1',
+        revision: 1,
+        sequence: 2,
+        body: { kind: 'tool-call', name: 'write', state: 'running', input: { path, content: 'x' } }
+      }
+    ]
+    const { result, unmount } = renderHook(() => useSimpleChat(free, 's1'))
+    const said = result.current.cards.map(({ card }) => `${card.text} ${card.warning ?? ''}`.trim())
+    unmount()
+    return said
+  }
+  expect(ask(`${HOME}/SOUL.md`)).toEqual(['Wants to save “SOUL.md”'])
+  expect(ask('/tmp/x.txt')).toEqual([
+    'Wants to save “/tmp/x.txt” This file is not in this bot’s own folder.'
+  ])
+  // A helper's ask is never read from what the bot itself is writing.
+  const helper = { agentId: 'helper-1', parentAgentId: 'main', producerKind: 'subagent' }
+  expect(ask(`${HOME}/SOUL.md`, helper)).toEqual(['Wants to run something on your Mac'])
+  expect(world.respond).not.toHaveBeenCalled()
+  expect(world.list).not.toHaveBeenCalled()
+})

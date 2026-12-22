@@ -1,7 +1,7 @@
 import type { StructuredPromptItem } from '../orca'
 import { readBotMailCommand, type BotMailCommand } from './bot-mail-command'
 import { readBotOfferCommand, type BotOfferCommand } from './bot-offer-command'
-import { readFileAsk } from './file-ask'
+import { freeFileAsk, readFileAsk, type FileAsk } from './file-ask'
 import { readLookOnlyCommand, type LookOnly } from './look-only-command'
 import { readOwnNotesWrite } from './own-notes'
 
@@ -91,14 +91,19 @@ const stringField = (input: unknown, keys: readonly string[]): string | null => 
   }
   return null
 }
+// `path` first, as OpenCode reads it for the title.
 const pathOf = (input: unknown): string | null =>
-  stringField(input, ['filePath', 'file_path', 'notebook_path', 'path'])
+  stringField(input, ['path', 'filePath', 'file_path', 'notebook_path'])
 export const commandOf = (input: unknown): string | null => stringField(input, ['command', 'cmd'])
-const fileName = (path: string): string => path.split(/[\\/]/).findLast(Boolean) ?? path
 
-// The approval's title is the path, maybe absolute where the tool call's is relative.
-const samePath = (title: string, path: string): boolean =>
-  title === path || title.endsWith(`/${path.replace(/^\.\//, '')}`)
+/** The running tool calls an OpenCode approval's title fits: it is the very path or command the
+ *  bot gave its tool (OpenCode 2.5.1). Never "ends the same", which a command could be made to. */
+const fits = (title: string, tools: readonly RunningTool[]): RunningTool[] =>
+  tools.filter((t) => pathOf(t.input) === title || commandOf(t.input) === title)
+
+// Orca keeps only the start of a running tool's input over 16 KB, as `{ truncated, head, … }`.
+const isCut = (input: unknown): boolean =>
+  typeof input === 'object' && input !== null && Reflect.get(input, 'truncated') === true
 
 /** What an approval with no description asks for, read from facts, never from a command's words:
  *  Claude's approval names its tool; OpenCode's carries only a title (the file's path, or the
@@ -115,34 +120,40 @@ function approvalAction(
     if (COMMAND_TOOLS.has(name)) {
       return `Wants to run a command on ${place}`
     }
-    if (!FILE_TOOLS.has(name)) {
-      return null
-    }
-    const paths = tools.flatMap((t) => {
-      const path = t.name.toLowerCase() === name ? pathOf(t.input) : null
-      return path ? [path] : []
-    })
-    return paths.length === 1 && paths[0]
-      ? `Wants to create or change ${fileName(paths[0])}`
-      : 'Wants to create or change a file'
+    // Claude's own file tools never get here (file-ask.ts); this is for a name spelled otherwise.
+    return FILE_TOOLS.has(name) ? 'Wants to save or edit a file' : null
   }
-  const matches = tools.filter((t) => {
-    const path = pathOf(t.input)
-    return (path !== null && samePath(title, path)) || commandOf(t.input) === title
-  })
+  const matches = fits(title, tools)
   const only = matches.length === 1 ? matches[0] : undefined
-  if (!only) {
+  return only && COMMAND_TOOLS.has(only.name.toLowerCase()) && commandOf(only.input) === title
+    ? `Wants to run a command on ${place}`
+    : null
+}
+
+/** An OpenCode approval's file card, when every tool call it fits writes that file. */
+function openCodeFile(
+  { title, toolName }: Approval,
+  tools: readonly RunningTool[],
+  botHome: string | null
+): FileAsk | null {
+  if (toolName) {
     return null
   }
-  const name = only.name.toLowerCase()
-  const path = pathOf(only.input)
-  if (FILE_TOOLS.has(name) && path !== null && samePath(title, path)) {
-    return `Wants to create or change ${fileName(title)}`
+  const matches = fits(title, tools)
+  if (matches.length > 0) {
+    return matches.every((t) => pathOf(t.input) === title)
+      ? freeFileAsk(
+          matches.map((t) => t.name),
+          title,
+          botHome
+        )
+      : null
   }
-  if (COMMAND_TOOLS.has(name) && commandOf(only.input) === title) {
-    return `Wants to run a command on ${place}`
-  }
-  return null
+  // A big file's path is cut away with its input: told only when nothing else could be asking.
+  const [only, ...others] = tools
+  return only && others.length === 0 && isCut(only.input) && title.startsWith('/')
+    ? freeFileAsk([only.name], title, botHome)
+    : null
 }
 
 /** The exact command an approval is for, or null when the window can't be sure of it. Read from
@@ -255,7 +266,7 @@ function mayAnswerNotes(body: Approval): boolean {
  *  detail. `tools`: the bot's running tool calls, which say what an OpenCode approval is.
  *  `place`: the computer it would run on. `home`: the bot's own folder there, when the bot is on
  *  Claude and the approval is its own (not a helper's); otherwise null. `botHome`: that folder
- *  for a helper's approval too, to say when a file is not in it.
+ *  for a helper's approval and on any brain, to say when a file is not in it.
  *  Always returns a card, so a prompt is never silently dropped. */
 export function okCardOf(
   prompt: StructuredPromptItem,
@@ -295,8 +306,8 @@ export function okCardOf(
         return { id: prompt.itemId, text, detail: command, buttons, look, ...plain }
       }
     }
-    const file = readFileAsk(body, botHome)
-    // A Claude file card gets the window's own sentence: Claude's description is only the path.
+    const file = readFileAsk(body, botHome) ?? openCodeFile(body, tools, botHome)
+    // A file card gets the window's own sentence, never the approval's words for it.
     const text =
       file?.text ??
       body.description ??

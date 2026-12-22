@@ -168,7 +168,8 @@ export function useSimpleChat(
   // Only a bot on Claude saves its notes without a press: a free brain's rules file sits in the
   // same folder and its approvals name no tool.
   const ownHome = useBotHome(bot)
-  const notesHome = bot.agent === 'claude' ? (ownHome?.folderPath ?? null) : null
+  const botHome = ownHome?.folderPath ?? null
+  const notesHome = bot.agent === 'claude' ? botHome : null
   const received = useMemo(() => receivedBotMail(messages), [messages])
   // The bot's own running tool calls (sub-agents' left out): what an OpenCode approval is for.
   const journal = chat.liveJournalItems
@@ -195,9 +196,11 @@ export function useSimpleChat(
       asker: (messageId) => received.get(messageId) ?? null
     }
     return chat.prompts.map((prompt) => {
-      // A helper the bot started is not the bot: its writes stay Chi's to press.
-      const home = agentJournalItemSubagentId(prompt) === null ? notesHome : null
-      const card = okCardOf(prompt, tools, names, serverName ?? undefined, home, notesHome)
+      // A helper the bot started is not the bot: its writes stay Chi's to press, and what it asks
+      // is never read from the bot's own running tools.
+      const own = agentJournalItemSubagentId(prompt) === null
+      const home = own ? notesHome : null
+      const card = okCardOf(prompt, own ? tools : [], names, serverName ?? undefined, home, botHome)
       // A card that comes back at a new revision is a new ask.
       const key = `${prompt.itemId}:${prompt.revision}`
       const turnByChi = (): boolean => approvalTurnByChi(prompt, journal, submissions, here)
@@ -228,6 +231,7 @@ export function useSimpleChat(
     received,
     here,
     serverName,
+    botHome,
     notesHome
   ])
   // What needs no press is answered once, here. One that didn't go (refused, failed, or still

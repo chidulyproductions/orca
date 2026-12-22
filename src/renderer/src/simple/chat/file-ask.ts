@@ -1,4 +1,4 @@
-/** What the card for Claude's file approval says: the headline, the full path, whether that is
+/** What the card for a file approval says: the headline, the full path, whether that is
  *  in the bot's own folder, and why Claude's own program asked when it gave a reason. `detail`
  *  goes under "Show details"; `text` and `warning` are always in view, so they are only ever this
  *  file's own words, around a quoted name taken from what will really be written: Claude's
@@ -111,6 +111,10 @@ function placeOf(path: string, folder: string): string | null {
   return fold(path).startsWith(`${fold(folder)}/`) ? UNCLEAR : ELSEWHERE
 }
 
+// A home that is not a Mac or Linux path is treated as unknown, as own-notes.ts does.
+const folderOf = (home: string | null | undefined): string =>
+  home?.startsWith('/') ? home.replace(/\/+$/, '') : ''
+
 /** The file as the headline names it, worked out here and never taken from Claude's description:
  *  from the bot's folder when it is plainly in it, else the whole path as written ("~" for Chi's
  *  home, which holds the bots' folders). In quotes, so a name can't read as the window's words. */
@@ -143,6 +147,34 @@ function warningOf(reason: string, flagged: boolean): string | null {
   return flagged ? 'Claude flagged this file’s path' : null
 }
 
+// The same words for OpenCode's file tools, by the names it gives them.
+const FREE_VERBS: ReadonlyMap<string, string> = new Map([
+  ['write', 'save'],
+  ['edit', 'edit'],
+  ['multiedit', 'edit']
+])
+
+/** The same card for a bot on a free brain. `path`: the approval's own; `toolNames`: the running
+ *  tool calls it fits. OpenCode gives no reasons, so the only warning is the window's. Null when
+ *  any of them is not a file tool. */
+export function freeFileAsk(
+  toolNames: readonly string[],
+  path: string,
+  home?: string | null
+): FileAsk | null {
+  const verbs = new Set(toolNames.map((name) => FREE_VERBS.get(name.toLowerCase())))
+  if (verbs.size === 0 || verbs.has(undefined) || !path) {
+    return null
+  }
+  const verb = verbs.size === 1 ? [...verbs].join('') : 'save or edit'
+  const folder = folderOf(home)
+  return {
+    text: `Wants to ${verb} ${nameOf(path, folder)}`,
+    detail: line('File', path, 250, 120),
+    warning: folder ? placeOf(path, folder) : null
+  }
+}
+
 /** Null unless the approval is for one of Claude's file tools. `home`: the bot's own folder, when
  *  the window knows it. */
 export function readFileAsk(body: Asked, home?: string | null): FileAsk | null {
@@ -164,8 +196,7 @@ export function readFileAsk(body: Asked, home?: string | null): FileAsk | null {
     reason ? line('Claude’s reason for asking', reason, 700, 250) : null,
     flagged && flagged !== path ? line('Path Claude flagged', flagged, 250, 120) : null
   ].filter((shown) => shown !== null)
-  // A home that is not a Mac or Linux path is treated as unknown, as own-notes.ts does.
-  const folder = home?.startsWith('/') ? home.replace(/\/+$/, '') : ''
+  const folder = folderOf(home)
   const elsewhere = path && folder ? placeOf(path, folder) : null
   const claude = warningOf(reason, flagged !== '')
   return {

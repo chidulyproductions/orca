@@ -60,15 +60,16 @@ describe('okCardOf', () => {
       const card = okCardOf(prompt({ kind: 'approval', title: PATH, options: ASK }), [
         { name: 'write', input: { filePath: PATH, content: 'hi' } }
       ])
-      expect(card.text).toBe('Wants to create or change harness-note.txt')
-      expect(card.detail).toBe(PATH)
+      // No bot folder given here, so the whole path (free-file-words.test.ts has the rest).
+      expect(card.text).toBe(`Wants to save “${PATH}”`)
+      expect(card.detail).toBe(`File: ${PATH}`)
     })
 
-    it('OpenCode editing a file it names by a path relative to its folder', () => {
+    it('OpenCode editing a file', () => {
       const card = okCardOf(prompt({ kind: 'approval', title: PATH, options: ASK }), [
-        { name: 'edit', input: { filePath: 'harness-note.txt', oldString: 'a', newString: 'b' } }
+        { name: 'edit', input: { filePath: PATH, oldString: 'a', newString: 'b' } }
       ])
-      expect(card.text).toBe('Wants to create or change harness-note.txt')
+      expect(card.text).toBe(`Wants to edit “${PATH}”`)
     })
 
     it('OpenCode running a shell command', () => {
@@ -125,9 +126,9 @@ describe('okCardOf', () => {
       ).toBe(generic)
       // Two running calls that both fit: ambiguous, so generic.
       expect(
-        okCardOf(prompt({ kind: 'approval', title: 'cat /a/notes.txt', options: ASK }), [
-          { name: 'write', input: { filePath: 'notes.txt' } },
-          { name: 'bash', input: { command: 'cat /a/notes.txt' } }
+        okCardOf(prompt({ kind: 'approval', title: '/a/notes.txt', options: ASK }), [
+          { name: 'write', input: { filePath: '/a/notes.txt' } },
+          { name: 'bash', input: { command: '/a/notes.txt' } }
         ]).text
       ).toBe(generic)
       // A command tool matched only by a path, or a file tool matched only by a command.
