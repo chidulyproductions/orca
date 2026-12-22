@@ -25,6 +25,7 @@ import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
 import { OpenAdvancedButton } from './OpenAdvancedButton'
 import { RoutineCard } from './RoutineCard'
 import { routineCardId, type RoutineCardData } from './routine-cards'
+import { newestOf, useStickToBottom } from './stick-to-bottom'
 
 // A constant, not inline JSX text: the apostrophe trips react/no-unescaped-entities.
 const COULDNT_OPEN = "Couldn't open this chat."
@@ -191,7 +192,6 @@ function SimpleChatSession({
     [botKey, sessionId, items, lastTurnByChi]
   )
   const [shown, setShown] = useState<string | null>(null)
-  const end = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const { cards: routineCardsShown, routines } = useRoutineCards(bot)
   const seen = (id: string): void =>
@@ -211,128 +211,155 @@ function SimpleChatSession({
       })
       .catch(reportSimpleError('turn off the routine'))
   }
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' })
-  }, [chat.items, chat.cards, routineCardsShown, showLimit])
+  // Follows the newest message only while the bottom is in view: reading back is never pulled down.
+  const scrollBox = useRef<HTMLDivElement>(null)
+  const messages = useRef<HTMLDivElement>(null)
+  const stick = useStickToBottom(
+    scrollBox,
+    messages,
+    newestOf({ items: chat.items, routines: routineCardsShown.map((card) => card.id) })
+  )
+  // A card the bot is stopped on is announced for as long as the reader is away from the bottom.
+  const stoppedOnYou = chat.cards.length > 0 || showLimit
   const submit = (text: string): boolean => {
     const taken = sendOrGiveBack(text)
     if (taken) {
       setSentHere(true)
+      // A message just sent is always brought into view.
+      stick.follow()
     }
     return taken
   }
   return (
     <NativeChatBotKickoffContext.Provider value={kickoff}>
-      <div className="scrollbar-sleek flex-1 overflow-y-auto px-6 py-5">
-        <div className="mx-auto flex max-w-[720px] flex-col gap-3">
-          {chat.items
-            // The limit card takes the place of the "got stuck" line.
-            .filter((item) => !(showLimit && item.kind === 'stuck'))
-            .map((item) => (
-              <ChatItem
-                key={'id' in item ? item.id : item.kind}
-                item={item}
-                bot={bot}
-                color={color}
-                caughtUp={chat.caughtUp}
-                arrived={
-                  item.kind === 'make-bot' &&
-                  arrivedWhileOpen({
-                    rowArrived: arrived.has(item.id),
-                    offeredAt: item.offer.offeredAt,
-                    openedAt,
-                    sentHere
-                  })
-                }
-                onSelectBot={onSelectBot}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-6 py-5"
+          ref={scrollBox}
+          onScroll={stick.onScroll}
+          data-simple-chat-scroll
+        >
+          <div ref={messages} className="mx-auto flex max-w-[720px] flex-col gap-3">
+            {chat.items
+              // The limit card takes the place of the "got stuck" line.
+              .filter((item) => !(showLimit && item.kind === 'stuck'))
+              .map((item) => (
+                <ChatItem
+                  key={'id' in item ? item.id : item.kind}
+                  item={item}
+                  bot={bot}
+                  color={color}
+                  caughtUp={chat.caughtUp}
+                  arrived={
+                    item.kind === 'make-bot' &&
+                    arrivedWhileOpen({
+                      rowArrived: arrived.has(item.id),
+                      offeredAt: item.offer.offeredAt,
+                      openedAt,
+                      sentHere
+                    })
+                  }
+                  onSelectBot={onSelectBot}
+                />
+              ))}
+            <WaitingMessages waiting={chat.waiting} botName={bot.name} />
+            {chat.limit && showLimit && (
+              <div className="rounded-2xl border bg-card p-4" data-simple-limit-card>
+                <div className="text-[15px] font-medium">
+                  {bot.name} used up today’s free {chat.limit.brainLabel.replace(' · free', '')}{' '}
+                  messages. Finish on Claude?
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Claude starts a fresh chat with a short recap and your last message.
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    disabled={switching}
+                    onClick={finishOnClaude}
+                    className="rounded-full bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+                  >
+                    Finish on Claude
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWaiting(true)}
+                    className="rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent"
+                  >
+                    Wait till tomorrow
+                  </button>
+                </div>
+              </div>
+            )}
+            {chat.cards.map(({ card, prompt }) => (
+              <div key={card.id} className="rounded-2xl border bg-card p-4" data-simple-ok-card>
+                <div className="text-[15px] font-medium">{card.text}</div>
+                {card.warning && (
+                  <div className="mt-1 break-words text-sm text-destructive" data-simple-ok-warning>
+                    {card.warning}
+                  </div>
+                )}
+                {card.summary && (
+                  <div className="mt-2 whitespace-pre-wrap border-l-2 pl-3 text-[15px]">
+                    {card.summary}
+                  </div>
+                )}
+                {card.detail && (
+                  <button
+                    type="button"
+                    className="mt-1 text-xs text-muted-foreground hover:underline"
+                    onClick={() => setShown(shown === card.id ? null : card.id)}
+                  >
+                    {shown === card.id ? 'Hide details' : 'Show details'}
+                  </button>
+                )}
+                {card.detail && shown === card.id && (
+                  <pre className="mt-2 whitespace-pre-wrap break-all rounded-lg bg-muted p-2 text-xs">
+                    {card.detail}
+                  </pre>
+                )}
+                <div className="mt-3 flex gap-2">
+                  {card.openAdvanced && <OpenAdvancedButton />}
+                  {card.buttons.map((b) => (
+                    <button
+                      key={b.optionId}
+                      type="button"
+                      disabled={chat.holds(prompt)}
+                      onClick={() => chat.answer(prompt, b.optionId)}
+                      className={cn(
+                        'rounded-full px-4 py-1.5 text-sm font-medium disabled:opacity-50',
+                        b.primary ? 'bg-primary text-primary-foreground' : 'border hover:bg-accent'
+                      )}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {routineCardsShown.map((card) => (
+              <RoutineCard
+                key={card.id}
+                card={card}
+                onGotIt={() => seen(card.id)}
+                onChange={() => change(card)}
+                onTurnOff={() => turnOff(card)}
               />
             ))}
-          <WaitingMessages waiting={chat.waiting} botName={bot.name} />
-          {chat.limit && showLimit && (
-            <div className="rounded-2xl border bg-card p-4" data-simple-limit-card>
-              <div className="text-[15px] font-medium">
-                {bot.name} used up today’s free {chat.limit.brainLabel.replace(' · free', '')}{' '}
-                messages. Finish on Claude?
-              </div>
-              <div className="mt-1 text-xs text-muted-foreground">
-                Claude starts a fresh chat with a short recap and your last message.
-              </div>
-              <div className="mt-3 flex gap-2">
-                <button
-                  type="button"
-                  disabled={switching}
-                  onClick={finishOnClaude}
-                  className="rounded-full bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
-                >
-                  Finish on Claude
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWaiting(true)}
-                  className="rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent"
-                >
-                  Wait till tomorrow
-                </button>
-              </div>
-            </div>
-          )}
-          {chat.cards.map(({ card, prompt }) => (
-            <div key={card.id} className="rounded-2xl border bg-card p-4" data-simple-ok-card>
-              <div className="text-[15px] font-medium">{card.text}</div>
-              {card.warning && (
-                <div className="mt-1 break-words text-sm text-destructive" data-simple-ok-warning>
-                  {card.warning}
-                </div>
-              )}
-              {card.summary && (
-                <div className="mt-2 whitespace-pre-wrap border-l-2 pl-3 text-[15px]">
-                  {card.summary}
-                </div>
-              )}
-              {card.detail && (
-                <button
-                  type="button"
-                  className="mt-1 text-xs text-muted-foreground hover:underline"
-                  onClick={() => setShown(shown === card.id ? null : card.id)}
-                >
-                  {shown === card.id ? 'Hide details' : 'Show details'}
-                </button>
-              )}
-              {card.detail && shown === card.id && (
-                <pre className="mt-2 whitespace-pre-wrap break-all rounded-lg bg-muted p-2 text-xs">
-                  {card.detail}
-                </pre>
-              )}
-              <div className="mt-3 flex gap-2">
-                {card.openAdvanced && <OpenAdvancedButton />}
-                {card.buttons.map((b) => (
-                  <button
-                    key={b.optionId}
-                    type="button"
-                    disabled={chat.holds(prompt)}
-                    onClick={() => chat.answer(prompt, b.optionId)}
-                    className={cn(
-                      'rounded-full px-4 py-1.5 text-sm font-medium disabled:opacity-50',
-                      b.primary ? 'bg-primary text-primary-foreground' : 'border hover:bg-accent'
-                    )}
-                  >
-                    {b.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          {routineCardsShown.map((card) => (
-            <RoutineCard
-              key={card.id}
-              card={card}
-              onGotIt={() => seen(card.id)}
-              onChange={() => change(card)}
-              onTurnOff={() => turnOff(card)}
-            />
-          ))}
-          <div ref={end} />
+          </div>
         </div>
+        {!stick.following && (stoppedOnYou || stick.arrived) && (
+          <button
+            type="button"
+            // Keeps the typing place in the message box.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={stick.follow}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border bg-card px-4 py-1.5 text-sm font-medium shadow-md hover:bg-accent"
+            data-simple-jump
+          >
+            {stoppedOnYou ? 'Needs you ↓' : 'New messages ↓'}
+          </button>
+        )}
       </div>
       <Composer
         boxRef={composer}
