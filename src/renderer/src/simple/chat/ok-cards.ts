@@ -1,6 +1,7 @@
 import type { StructuredPromptItem } from '../orca'
 import { readBotMailCommand, type BotMailCommand } from './bot-mail-command'
 import { readBotOfferCommand, type BotOfferCommand } from './bot-offer-command'
+import { readFileAsk } from './file-ask'
 import { readLookOnlyCommand, type LookOnly } from './look-only-command'
 import { readOwnNotesWrite } from './own-notes'
 
@@ -10,6 +11,9 @@ export type OkCard = {
   text: string
   detail: string | null
   buttons: OkButton[]
+  /** Why Claude's own program asked about a file, when it said (see file-ask.ts): always in view,
+   *  like `summary`. */
+  warning?: string
   /** No buttons the simple window can offer: the card points Chi to Advanced instead. */
   openAdvanced?: true
   /** What is being sent or suggested, always in view (bot mail and bot offers only): it must not
@@ -294,8 +298,15 @@ export function okCardOf(
       body.displayName ??
       approvalAction(body.title, body.toolName, tools, place) ??
       `Wants to run something on ${place}`
-    // The real command when the window is sure of it: "Allow Bash?" tells Chi nothing.
-    const card = { id: prompt.itemId, text, detail: command ?? (body.title || null), buttons }
+    const file = readFileAsk(body)
+    // The real command or path when the window is sure of it: "Allow Bash?" tells Chi nothing.
+    const card = {
+      id: prompt.itemId,
+      text,
+      detail: file?.detail ?? command ?? (body.title || null),
+      buttons,
+      ...(file?.warning ? { warning: file.warning } : {})
+    }
     // Worded like any other file card: until the disk has been looked at (notes-links.ts), the
     // window doesn't claim the file is the bot's own.
     const saved = mayAnswerNotes(body) ? readOwnNotesWrite(body.toolName, body.detail, home) : null
@@ -303,7 +314,6 @@ export function okCardOf(
     return saved && allow
       ? {
           ...card,
-          detail: saved.path,
           notes: { file: saved.file },
           allowOnceId: allow.id
         }
