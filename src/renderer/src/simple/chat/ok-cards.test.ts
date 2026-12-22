@@ -80,19 +80,21 @@ describe('okCardOf', () => {
       expect(card.detail).toBe('rm notes.txt')
     })
 
-    it('Claude writing a file (its approval names the tool)', () => {
+    it('Claude writing a file whose input is missing (its approval names the tool)', () => {
+      // The name comes only from the approval's own input (file-ask.ts), never from a tool call
+      // that happens to be running beside it.
       const card = okCardOf(
         prompt({ kind: 'approval', title: 'Allow Write?', toolName: 'Write', options: ASK }),
         [{ name: 'Write', input: { file_path: '/Users/chi/gigs/may.md', content: 'x' } }]
       )
-      expect(card.text).toBe('Wants to create or change may.md')
+      expect(card.text).toBe('Wants to save a file')
     })
 
     it('Claude editing a file it can’t find the path for still says what it is', () => {
       const card = okCardOf(
         prompt({ kind: 'approval', title: 'Allow Edit?', toolName: 'Edit', options: ASK })
       )
-      expect(card.text).toBe('Wants to create or change a file')
+      expect(card.text).toBe('Wants to edit a file')
     })
 
     it('Claude running a command', () => {

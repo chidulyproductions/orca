@@ -1,23 +1,26 @@
-/** What Claude's approval for a file says beyond the file's name: the full path, whether that is
+/** What the card for Claude's file approval says: the headline, the full path, whether that is
  *  in the bot's own folder, and why Claude's own program asked when it gave a reason. `detail`
- *  goes under "Show details"; `warning` is always in view, so it is only ever this file's own
- *  words: Claude's reasons quote the path, which the bot writes. */
-export type FileAsk = { detail: string | null; warning: string | null }
+ *  goes under "Show details"; `text` and `warning` are always in view, so they are only ever this
+ *  file's own words, around a quoted name taken from what will really be written: Claude's
+ *  description and reasons are text the bot can shape. */
+export type FileAsk = { text: string; detail: string | null; warning: string | null }
 
 type Asked = {
   toolName?: string | undefined
+  description?: string | undefined
   detail?: string | null | undefined
   decisionReason?: string | undefined
   blockedPath?: string | undefined
 }
 
-// Claude's own file tools, by exact name, and the one key each writes to: only Claude's approvals
-// name a tool, and no second key may stand in for the path.
-const PATH_KEY: ReadonlyMap<string, string> = new Map([
-  ['Write', 'file_path'],
-  ['Edit', 'file_path'],
-  ['MultiEdit', 'file_path'],
-  ['NotebookEdit', 'notebook_path']
+// Claude's own file tools, by exact name, the one key each writes to, and the word for what it
+// does (Chi's wording, 2026-12-21): only Claude's approvals name a tool, and no second key may
+// stand in for the path.
+const TOOLS: ReadonlyMap<string, { key: string; verb: string }> = new Map([
+  ['Write', { key: 'file_path', verb: 'save' }],
+  ['Edit', { key: 'file_path', verb: 'edit' }],
+  ['MultiEdit', { key: 'file_path', verb: 'edit' }],
+  ['NotebookEdit', { key: 'notebook_path', verb: 'edit' }]
 ])
 
 // Claude's reasons, as its program words them (seen live 2026-12-21; the sensitive-file one read
@@ -36,13 +39,16 @@ function clip(value: string, head: number, tail: number): string {
     : value
 }
 
-// Anything that could break a line, hide, reorder or pad what is shown is spelled out instead.
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]|(?! )\p{Zs}| {2,}|^ | $/gu
+// Anything that could break a line, hide, reorder or pad what is shown is spelled out instead:
+// controls and odd spaces, letters that draw as nothing, marks that change how a sign is drawn,
+// a pile of accents, and a backslash that would make a name look already spelled out.
+const UNSEEN =
+  /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|(?! )\p{Zs}|\p{Mn}{3,}|\\(?=u\{)| {2,}|^ | $/gu
+const spell = (found: string): string =>
+  [...found].map((each) => `\\u{${(each.codePointAt(0) ?? 0).toString(16)}}`).join('')
 const plain = (value: string): string =>
   value.replace(UNSEEN, (found) =>
-    found.length > 1 && found.startsWith(' ')
-      ? `\\u{20}×${found.length}`
-      : `\\u{${(found.codePointAt(0) ?? 0).toString(16)}}`
+    found.length > 1 && found.startsWith(' ') ? `\\u{20}×${found.length}` : spell(found)
   )
 const line = (label: string, value: string, head: number, tail: number): string =>
   `${label}: ${plain(clip(value, head, tail))}`
@@ -79,6 +85,14 @@ function pathOf(detail: string | null | undefined, key: string): string {
 // Two names a Mac's disk treats as one (it ignores case and how accents are composed).
 const fold = (value: string): string => value.normalize('NFKD').toLowerCase()
 
+// A whole path with nothing in it to work out: no ".", "..", doubled or trailing slash.
+const tidy = (path: string): boolean =>
+  path.startsWith('/') &&
+  path
+    .slice(1)
+    .split('/')
+    .every((step) => step !== '' && step !== '.' && step !== '..')
+
 // The window's own word, for when Claude gives none (seen live 2026-12-21: no reason for a file in
 // the temp folder). "Is not" only when that is sure from the text alone.
 const ELSEWHERE = 'This file is not in this bot’s own folder.'
@@ -88,19 +102,32 @@ const UNCLEAR = 'The window can’t tell whether this file is in this bot’s ow
  *  else what to say. A link can still lead out of the folder: Claude's own warning is for that,
  *  when it gives one. */
 function placeOf(path: string, folder: string): string | null {
-  const clean =
-    path.startsWith('/') &&
-    path
-      .slice(1)
-      .split('/')
-      .every((step) => step !== '' && step !== '.' && step !== '..')
-  if (!clean) {
+  if (!tidy(path)) {
     return UNCLEAR
   }
   if (path.startsWith(`${folder}/`)) {
     return null
   }
   return fold(path).startsWith(`${fold(folder)}/`) ? UNCLEAR : ELSEWHERE
+}
+
+/** The file as the headline names it, worked out here and never taken from Claude's description:
+ *  from the bot's folder when it is plainly in it, else the whole path as written ("~" for Chi's
+ *  home, which holds the bots' folders). In quotes, so a name can't read as the window's words. */
+function nameOf(path: string, folder: string): string {
+  if (!path) {
+    return 'a file'
+  }
+  const mine = folder.includes('/.orca/') ? folder.slice(0, folder.indexOf('/.orca/')) : ''
+  const shown =
+    folder !== '' && placeOf(path, folder) === null
+      ? path.slice(folder.length + 1)
+      : mine !== '' && tidy(path) && path.startsWith(`${mine}/`)
+        ? `~${path.slice(mine.length)}`
+        : path
+  const spelled = plain(clip(shown, 30, 60)).replace(/[“”]/g, spell)
+  // Clipped again: a name made of hidden characters grows when spelled out.
+  return `“${clip(spelled, 100, 130)}”`
 }
 
 function warningOf(reason: string, flagged: boolean): string | null {
@@ -119,15 +146,21 @@ function warningOf(reason: string, flagged: boolean): string | null {
 /** Null unless the approval is for one of Claude's file tools. `home`: the bot's own folder, when
  *  the window knows it. */
 export function readFileAsk(body: Asked, home?: string | null): FileAsk | null {
-  const key = PATH_KEY.get(body.toolName ?? '')
-  if (key === undefined) {
+  const tool = TOOLS.get(body.toolName ?? '')
+  if (tool === undefined) {
     return null
   }
-  const path = pathOf(body.detail, key)
+  const path = pathOf(body.detail, tool.key)
   const reason = text(body.decisionReason)
   const flagged = typeof body.blockedPath === 'string' ? body.blockedPath : ''
+  const said = text(body.description)
   const lines = [
-    path ? line('File', path, 250, 120) : null,
+    // With no path to show, what Claude called it is still worth having, marked as Claude's.
+    path
+      ? line('File', path, 250, 120)
+      : said
+        ? line('Claude’s name for it', said, 250, 120)
+        : null,
     reason ? line('Claude’s reason for asking', reason, 700, 250) : null,
     flagged && flagged !== path ? line('Path Claude flagged', flagged, 250, 120) : null
   ].filter((shown) => shown !== null)
@@ -136,6 +169,7 @@ export function readFileAsk(body: Asked, home?: string | null): FileAsk | null {
   const elsewhere = path && folder ? placeOf(path, folder) : null
   const claude = warningOf(reason, flagged !== '')
   return {
+    text: `Wants to ${tool.verb} ${nameOf(path, folder)}`,
     detail: lines.length > 0 ? lines.join('\n') : null,
     // Claude's outside warning says the same thing; any other line of Claude's is said as well.
     warning:

@@ -29,7 +29,7 @@ describe('a bot saving its own notes', () => {
   it('may be answered for Chi, and is worded like any other file card', () => {
     // No claim that the file is the bot's own: a link could make that untrue (notes-links.ts).
     expect(card(write(`${HOME}/SOUL.md`))).toMatchObject({
-      text: 'SOUL.md',
+      text: 'Wants to save “SOUL.md”',
       detail: `File: ${HOME}/SOUL.md`,
       notes: { file: 'SOUL.md' },
       allowOnceId: 'allow'

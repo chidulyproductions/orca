@@ -15,10 +15,12 @@ const input = (path: unknown): string =>
 describe('readFileAsk', () => {
   it('reads the full path from the tool’s own input', () => {
     for (const toolName of ['Write', 'Edit', 'MultiEdit']) {
-      expect(readFileAsk({ toolName, detail: input(`${HOME}/notes.txt`) }), toolName).toEqual({
-        detail: `File: ${HOME}/notes.txt`,
-        warning: null
-      })
+      expect(readFileAsk({ toolName, detail: input(`${HOME}/notes.txt`) }), toolName).toMatchObject(
+        {
+          detail: `File: ${HOME}/notes.txt`,
+          warning: null
+        }
+      )
     }
   })
 
@@ -55,7 +57,7 @@ describe('readFileAsk', () => {
         detail: input(`${HOME}/memory/outdir/a.md`),
         decisionReason: OUTSIDE
       })
-    ).toEqual({
+    ).toMatchObject({
       detail: `File: ${HOME}/memory/outdir/a.md\nClaude’s reason for asking: ${OUTSIDE}`,
       warning: OUTSIDE_WARNING
     })
@@ -140,14 +142,14 @@ describe('readFileAsk', () => {
   it('warns when Claude flags a path, and shows that path when it is a different one', () => {
     expect(
       readFileAsk({ toolName: 'Write', detail: input('/tmp/x'), blockedPath: '/private/tmp/x' })
-    ).toEqual({
+    ).toMatchObject({
       detail: 'File: /tmp/x\nPath Claude flagged: /private/tmp/x',
       warning: FLAGGED_WARNING
     })
     // The same path twice tells Chi nothing more, but it was still flagged.
     expect(
       readFileAsk({ toolName: 'Write', detail: input('/tmp/x'), blockedPath: '/tmp/x' })
-    ).toEqual({ detail: 'File: /tmp/x', warning: FLAGGED_WARNING })
+    ).toMatchObject({ detail: 'File: /tmp/x', warning: FLAGGED_WARNING })
   })
 
   it('gives the reason first when Claude both gives one and flags a path', () => {
@@ -158,7 +160,7 @@ describe('readFileAsk', () => {
         decisionReason: OUTSIDE,
         blockedPath: '/elsewhere/a.md'
       })
-    ).toEqual({
+    ).toMatchObject({
       detail: `File: ${HOME}/memory/out/a.md\nClaude’s reason for asking: ${OUTSIDE}\nPath Claude flagged: /elsewhere/a.md`,
       warning: OUTSIDE_WARNING
     })
@@ -166,8 +168,11 @@ describe('readFileAsk', () => {
 
   it('still warns when the input was cut short and the path can’t be read', () => {
     const cut = `${input(`${HOME}/a.md`).slice(0, 30)}…`
-    expect(readFileAsk({ toolName: 'Write', detail: cut })).toEqual({ detail: null, warning: null })
-    expect(readFileAsk({ toolName: 'Write', detail: cut, decisionReason: OUTSIDE })).toEqual({
+    expect(readFileAsk({ toolName: 'Write', detail: cut })).toMatchObject({
+      detail: null,
+      warning: null
+    })
+    expect(readFileAsk({ toolName: 'Write', detail: cut, decisionReason: OUTSIDE })).toMatchObject({
       detail: `Claude’s reason for asking: ${OUTSIDE}`,
       warning: OUTSIDE_WARNING
     })
@@ -184,7 +189,7 @@ describe('readFileAsk', () => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wrong type is the case under test.
         ...({ decisionReason: odd, blockedPath: odd } as object)
       })
-      expect(asked, JSON.stringify(odd)).toEqual({ detail: 'File: /x', warning: null })
+      expect(asked, JSON.stringify(odd)).toMatchObject({ detail: 'File: /x', warning: null })
     }
   })
 })

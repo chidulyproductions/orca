@@ -293,7 +293,7 @@ function SimpleChatSession({
             )}
             {chat.cards.map(({ card, prompt }) => (
               <div key={card.id} className="rounded-2xl border bg-card p-4" data-simple-ok-card>
-                <div className="text-[15px] font-medium">{card.text}</div>
+                <div className="break-words text-[15px] font-medium">{card.text}</div>
                 {card.warning && (
                   <div className="mt-1 break-words text-sm text-destructive" data-simple-ok-warning>
                     {card.warning}

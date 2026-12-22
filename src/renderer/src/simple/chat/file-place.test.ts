@@ -106,9 +106,9 @@ describe('the path of a long file, whose input Orca cut short', () => {
 
   it('is read from the front when it is the first thing in the input', () => {
     const asked = readFileAsk({ toolName: 'Write', detail: cut(input('/etc/hosts', long)) }, HOME)
-    expect(asked).toEqual({ detail: 'File: /etc/hosts', warning: ELSEWHERE })
+    expect(asked).toMatchObject({ detail: 'File: /etc/hosts', warning: ELSEWHERE })
     const own = readFileAsk({ toolName: 'Write', detail: cut(input(`${HOME}/a.md`, long)) }, HOME)
-    expect(own).toEqual({ detail: `File: ${HOME}/a.md`, warning: null })
+    expect(own).toMatchObject({ detail: `File: ${HOME}/a.md`, warning: null })
     const book = cut(JSON.stringify({ notebook_path: '/tmp/a.ipynb', new_source: long }, null, 2))
     expect(readFileAsk({ toolName: 'NotebookEdit', detail: book }, HOME)?.detail).toBe(
       'File: /tmp/a.ipynb'
@@ -155,7 +155,7 @@ describe('the path of a long file, whose input Orca cut short', () => {
       JSON.stringify({ xxxxxxxxx: `${HOME}/a.md`, file_path: '/etc/hosts', content: long }, null, 2)
     )
     for (const detail of [contentFirst, fake, nested, longPath, otherKey, flat, decoy]) {
-      expect(readFileAsk({ toolName: 'Write', detail }, HOME), detail.slice(0, 40)).toEqual({
+      expect(readFileAsk({ toolName: 'Write', detail }, HOME), detail.slice(0, 40)).toMatchObject({
         detail: null,
         warning: null
       })

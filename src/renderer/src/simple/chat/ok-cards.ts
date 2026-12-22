@@ -295,12 +295,14 @@ export function okCardOf(
         return { id: prompt.itemId, text, detail: command, buttons, look, ...plain }
       }
     }
+    const file = readFileAsk(body, botHome)
+    // A Claude file card gets the window's own sentence: Claude's description is only the path.
     const text =
+      file?.text ??
       body.description ??
       body.displayName ??
       approvalAction(body.title, body.toolName, tools, place) ??
       `Wants to run something on ${place}`
-    const file = readFileAsk(body, botHome)
     // The real command or path when the window is sure of it: "Allow Bash?" tells Chi nothing.
     const card = {
       id: prompt.itemId,

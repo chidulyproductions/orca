@@ -189,7 +189,7 @@ it('shows the card when the bot’s folder cannot be looked at', async () => {
   const { result } = renderHook(() => useSimpleChat(bot, 's1'))
   await waitFor(() => expect(result.current.cards).toHaveLength(1))
   expect(world.respond).not.toHaveBeenCalled()
-  expect(result.current.cards[0]?.card.text).toBe('SOUL.md')
+  expect(result.current.cards[0]?.card.text).toBe('Wants to save “SOUL.md”')
 })
 
 it('shows the card for a notes write until the bot’s home is known', () => {
