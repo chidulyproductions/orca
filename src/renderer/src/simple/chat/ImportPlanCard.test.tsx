@@ -26,8 +26,9 @@ const plan: BotImportPlan = {
     { group: 'stays', what: 'Weather connector', why: 'Not available here' }
   ]
 }
-const show = (caughtUp = true): void => {
-  render(<ImportPlanCard plan={plan} cardId="m1" caughtUp={caughtUp} />)
+let cards = 0
+const show = (caughtUp = true, cardId = `m${++cards}`, shown = plan, replaced = false): void => {
+  render(<ImportPlanCard plan={shown} cardId={cardId} caughtUp={caughtUp} replaced={replaced} />)
 }
 
 afterEach(() => {
@@ -98,4 +99,34 @@ it('can’t be answered while the chat is out of touch with the bot', () => {
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Bring 2 over' }).disabled).toBe(
     true
   )
+})
+
+it('keeps what Chi unticked while he looks at another chat', () => {
+  show(true, 'kept')
+  fireEvent.click(screen.getByRole('checkbox', { name: /Friday routine/ }))
+  cleanup()
+  show(true, 'kept')
+  fireEvent.click(screen.getByRole('button', { name: 'Bring 1 over' }))
+  expect(offer.send).toHaveBeenCalledWith('Import it, but leave out: Friday routine.', ['0'])
+})
+
+it('says where each thing goes, and tells two of the same name apart', () => {
+  const twins = [
+    { group: 'comes' as const, what: 'Schedules', to: 'Routines', why: 'Mondays' },
+    { group: 'comes' as const, what: 'Schedules', why: 'Fridays' }
+  ]
+  show(true, 'twins', { ...plan, items: twins })
+  expect(screen.getByText('→ Routines')).toBeTruthy()
+  fireEvent.click(screen.getByRole('checkbox', { name: /Fridays/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Bring 1 over' }))
+  expect(offer.send).toHaveBeenCalledWith(
+    'Import it, but leave out: Schedules (number 2: Fridays).',
+    ['0']
+  )
+})
+
+it('can’t be answered once the bot has shown a newer plan', () => {
+  show(true, 'old', plan, true)
+  expect(screen.queryAllByRole('button')).toEqual([])
+  expect(screen.getByText('There is a newer plan below.')).toBeTruthy()
 })

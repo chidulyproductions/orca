@@ -7,6 +7,7 @@ import {
   nativeChatBotCardsOf,
   stripQuietBotMarker,
   type BotCreateOfferRecord,
+  type BotImportDone,
   type BotImportPlan,
   type NativeChatBlockBotCard,
   type NativeChatBotCardBlock,
@@ -41,7 +42,14 @@ export type SimpleChatItem =
   /** What the bot saved to, or dropped from, its notes this turn: already done, so a quiet line. */
   | { kind: 'notes'; id: string; lines: string[] }
   /** What a bot plans to bring over from another app; `messageId` keys its answer, as above. */
-  | { kind: 'import-plan'; id: string; messageId: string; plan: BotImportPlan }
+  | {
+      kind: 'import-plan'
+      id: string
+      messageId: string
+      plan: BotImportPlan
+      /** The bot has shown a newer plan since. */
+      replaced: boolean
+    }
   /** What came over in the end: already done, so quiet lines. */
   | { kind: 'import-done'; id: string; text: string }
   /** A routine's run that couldn't start or didn't finish, with the reason Orca kept. */
@@ -125,6 +133,20 @@ function routineFailure(m: NativeChatMessage, ran: ReadonlySet<string>): string 
     ? `The routine “${result.automationName}” didn’t finish. ${plainWhy(result.result)}`
     : null
 }
+
+/** The bot writes these, so a line break in one could pass for a line of the window's own. */
+const flat = (value: string): string => value.replace(/\s+/g, ' ')
+const onOneLine = (done: BotImportDone): BotImportDone => ({
+  ...done,
+  app: flat(done.app),
+  name: flat(done.name),
+  created: done.created.map((c) => ({
+    ...c,
+    what: flat(c.what),
+    ...(c.detail === undefined ? {} : { detail: flat(c.detail) })
+  })),
+  stayed: done.stayed.map(flat)
+})
 
 const noCard = (): boolean => false
 
@@ -251,9 +273,20 @@ export function simplifyChat(
             })
           } else if (card.kind === 'importPlan') {
             const id = `${m.id}:${index}:plan:${n}`
-            items.push({ kind: 'import-plan', id, messageId: m.id, plan: card.value })
+            for (const item of items) {
+              if (item.kind === 'import-plan') {
+                item.replaced = true
+              }
+            }
+            items.push({
+              kind: 'import-plan',
+              id,
+              messageId: m.id,
+              plan: card.value,
+              replaced: false
+            })
           } else if (card.kind === 'importDone') {
-            const text = botImportDoneText(card.value)
+            const text = botImportDoneText(onOneLine(card.value))
             items.push({ kind: 'import-done', id: `${m.id}:${index}:done:${n}`, text })
           } else if (card.kind === 'createOffer') {
             const turn = state.offerTurn?.(m.id, card.value.proposal.name) ?? null

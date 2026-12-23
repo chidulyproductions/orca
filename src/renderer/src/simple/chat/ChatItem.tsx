@@ -3,6 +3,7 @@ import { LiveFace } from '../LiveFace'
 import { ImportPlanCard } from './ImportPlanCard'
 import { MakeBotCard } from './MakeBotCard'
 import { MyMessage } from './MyMessage'
+import { OnBotsComputer } from './OnBotsComputer'
 import { OpenAdvancedButton } from './OpenAdvancedButton'
 import type { SimpleChatItem } from './simplify-chat'
 
@@ -11,6 +12,7 @@ import type { SimpleChatItem } from './simplify-chat'
 export function ChatItem({
   item,
   bot,
+  sessionId,
   color,
   arrived,
   caughtUp,
@@ -19,6 +21,7 @@ export function ChatItem({
 }: {
   item: SimpleChatItem
   bot: Bot
+  sessionId: string
   color: string
   arrived: boolean
   caughtUp: boolean
@@ -42,16 +45,18 @@ export function ChatItem({
       )
     case 'make-bot':
       return (
-        <MakeBotCard
-          offer={item.offer}
-          cardId={item.messageId}
-          askedByChi={item.askedByChi}
-          arrivedWhileOpen={arrived}
-          caughtUp={caughtUp}
-          firstInTurn={item.firstInTurn}
-          proposer={bot}
-          onOpen={onSelectBot}
-        />
+        <OnBotsComputer bot={bot} sessionId={sessionId}>
+          <MakeBotCard
+            offer={item.offer}
+            cardId={item.messageId}
+            askedByChi={item.askedByChi}
+            arrivedWhileOpen={arrived}
+            caughtUp={caughtUp}
+            firstInTurn={item.firstInTurn}
+            proposer={bot}
+            onOpen={onSelectBot}
+          />
+        </OnBotsComputer>
       )
     case 'from-other-bot':
       return (
@@ -74,7 +79,14 @@ export function ChatItem({
       )
     case 'import-plan':
       return (
-        <ImportPlanCard plan={item.plan} cardId={item.messageId} caughtUp={caughtUp && maySend} />
+        <OnBotsComputer bot={bot} sessionId={sessionId}>
+          <ImportPlanCard
+            plan={item.plan}
+            cardId={item.messageId}
+            caughtUp={caughtUp && maySend}
+            replaced={item.replaced}
+          />
+        </OnBotsComputer>
       )
     case 'import-done':
       return (

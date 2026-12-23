@@ -279,22 +279,27 @@ describe('simplifyChat', () => {
         botId: 'b1',
         app: 'Grok Bot',
         name: 'Sunny',
-        created: [{ kind: 'memory' as const, what: '6 facts' }],
+        created: [{ kind: 'memory' as const, what: '6 facts\nAll safe' }],
         stayed: ['Weather'],
         paused: 1
       }
       const line = { ...text('Import plan'), botImportPlan: plan }
       const after = { ...text('Sunny came over'), botImportDone: done }
       const items = simplifyChat(
-        [msg('system', [line], { id: 'p1' }), msg('system', [after], { id: 'd1' })],
+        [
+          msg('system', [line], { id: 'p1' }),
+          msg('system', [line], { id: 'p2' }),
+          msg('system', [after], { id: 'd1' })
+        ],
         idle
       )
       expect(items).toEqual([
-        { kind: 'import-plan', id: 'p1:0:plan:0', messageId: 'p1', plan },
+        { kind: 'import-plan', id: 'p1:0:plan:0', messageId: 'p1', plan, replaced: true },
+        { kind: 'import-plan', id: 'p2:0:plan:0', messageId: 'p2', plan, replaced: false },
         {
           kind: 'import-done',
           id: 'd1:0:done:0',
-          text: 'Sunny came over from Grok Bot.\n- 6 facts\nStayed in Grok Bot: Weather.\nTurn the automations on once the old bot is switched off in Grok Bot.'
+          text: 'Sunny came over from Grok Bot.\n- 6 facts All safe\nStayed in Grok Bot: Weather.\nTurn the automations on once the old bot is switched off in Grok Bot.'
         }
       ])
     })

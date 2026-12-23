@@ -116,6 +116,8 @@ export {
 export {
   botImportAnswer,
   botImportDoneText,
+  type BotImportDone,
   type BotImportPlan
 } from '../../../shared/bots/bot-import-cards'
+export { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 export { isQuietBotResult, stripQuietBotMarker } from '../../../shared/bot-quiet-result'

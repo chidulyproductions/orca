@@ -258,6 +258,7 @@ function SimpleChatSession({
                   color={color}
                   caughtUp={chat.caughtUp}
                   maySend={maySend}
+                  sessionId={sessionId}
                   arrived={
                     item.kind === 'make-bot' &&
                     arrivedWhileOpen({

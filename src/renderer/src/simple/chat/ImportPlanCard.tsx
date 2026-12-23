@@ -12,20 +12,40 @@ const GROUPS: readonly { group: Group; title: (app: string) => string }[] = [
 ]
 const canCome = (group: Group): boolean => group === 'comes' || group === 'changed'
 
+// What Chi unticked, by card: kept outside the card, which goes away with its chat when Chi looks at
+// another bot, or a choice would quietly turn back into "all of it".
+const untickedIn = new Map<string, ReadonlySet<number>>()
+const NONE: ReadonlySet<number> = new Set()
+
+/** The plan with every name used once, since the answer tells the bot what to leave out by name. */
+function namedApart(plan: BotImportPlan): Pick<BotImportPlan, 'items'> {
+  const names = plan.items.map((item) => item.what)
+  const twice = (what: string): boolean => names.indexOf(what) !== names.lastIndexOf(what)
+  return {
+    items: plan.items.map((item, index) =>
+      twice(item.what) ? { ...item, what: `${item.what} (number ${index + 1}: ${item.why})` } : item
+    )
+  }
+}
+
 /** What a bot plans to bring over from another app: a tick for each thing Chi can leave out. The
  *  answer goes through Orca, once for every window, and Advanced shows the same one. */
 export function ImportPlanCard({
   plan,
   cardId,
-  caughtUp
+  caughtUp,
+  replaced
 }: {
   plan: BotImportPlan
   /** Orca's id for this card's answer: the message it came in. */
   cardId: string
   caughtUp: boolean
+  /** The bot has shown a newer plan since: this one can't be answered any more. */
+  replaced: boolean
 }): React.JSX.Element {
   const answering = useNativeChatOffer(plan.botId, cardId)
-  const [unticked, setUnticked] = useState<ReadonlySet<number>>(() => new Set())
+  const key = `${plan.botId}:${cardId}`
+  const [unticked, setUnticked] = useState(() => untickedIn.get(key) ?? NONE)
   const items: Item[] = plan.items.map((item, index) => ({ ...item, index }))
   const bringable = items.filter((item) => canCome(item.group))
   const { sent } = answering
@@ -38,6 +58,7 @@ export function ImportPlanCard({
     if (!next.delete(index)) {
       next.add(index)
     }
+    untickedIn.set(key, next)
     setUnticked(next)
   }
   return (
@@ -59,12 +80,15 @@ export function ImportPlanCard({
                     type="checkbox"
                     className="mt-1 size-4 shrink-0"
                     checked={!leftOut.has(item.index)}
-                    disabled={sent !== null}
+                    disabled={sent !== null || replaced}
                     onChange={() => toggle(item.index)}
                   />
                 )}
                 <span className="min-w-0 break-words">
-                  <span className="block text-[15px]">{item.what}</span>
+                  <span className="block text-[15px]">
+                    {item.what}
+                    {item.to && <span className="text-muted-foreground"> → {item.to}</span>}
+                  </span>
                   <span className="block text-xs text-muted-foreground">{item.why}</span>
                 </span>
               </label>
@@ -73,16 +97,20 @@ export function ImportPlanCard({
         )
       })}
       <div className="mt-3 text-xs text-muted-foreground">
-        {sent ? `You asked to bring ${chosen.length} over.` : 'Keys and logins are never copied.'}
+        {sent
+          ? `You asked to bring ${chosen.length} over.`
+          : replaced
+            ? 'There is a newer plan below.'
+            : 'Keys and logins are never copied.'}
       </div>
-      {sent === null && (
+      {sent === null && !replaced && (
         <div className="mt-3 flex gap-2">
           <button
             type="button"
             disabled={chosen.length === 0 || !caughtUp}
             onClick={() =>
               answering.send(
-                botImportAnswer(plan, leftOut),
+                botImportAnswer(namedApart(plan), leftOut),
                 chosen.map((item) => String(item.index))
               )
             }
