@@ -1,3 +1,5 @@
+import { READ_LATER } from '../../../../shared/simple/opencode-ask'
+
 /** `file`: the path inside the bot's home, such as `memory/gigs.md`. */
 export type OwnFileWrite = { path: string; file: string }
 
@@ -27,16 +29,14 @@ const RULES_NAMES: ReadonlySet<string> = new Set([
   'agents.override.md',
   'gemini.md',
   'opencode.json',
-  'opencode.jsonc',
+  ...READ_LATER,
   'bot.json',
   'skill.md',
   // Folders whose files a brain loads by itself: Orca links everything in `skills/` into Claude's
   // own at each start, and a skill can say which tools it may use without asking.
   'skills',
   'commands',
-  'agents',
-  'hooks',
-  'plugins'
+  'hooks'
 ])
 
 /** A folder or file name that is one plain step down: not empty, not `.` or `..`, not hidden, and

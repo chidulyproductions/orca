@@ -56,7 +56,7 @@ export const OPENCODE_ASK_CONTENT_BEFORE = `${JSON.stringify(
 
 // What OpenCode reads after `opencode.json` in the same folder, or runs as code from it: either
 // could loosen the rules.
-const READ_LATER = new Set([
+export const READ_LATER: ReadonlySet<string> = new Set([
   'opencode.jsonc',
   'agent',
   'agents',
