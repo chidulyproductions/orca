@@ -26,7 +26,7 @@ import { noPressAnswer } from './chat/no-press'
 import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
 import { approvalTurnWords, offerTurnReader, type ThisWindow } from './chat/turn-by-chi'
-import { waitingMessages, type WaitingMessage } from './chat/waiting-messages'
+import { whileWorking, type WhileWorking } from './chat/while-working'
 import { arrivedMessages } from './chat/arrived-messages'
 import { reportSimpleError } from './report-error'
 import { useChatSummary } from './use-chat-summary'
@@ -43,7 +43,7 @@ const UNANSWERED_AFTER_MS = 20_000
 export function useSimpleChat(
   bot: Bot,
   sessionId: string
-): {
+): WhileWorking & {
   items: SimpleChatItem[]
   /** What this chat itself runs on (a bot just switched may be on another); null until known. */
   agent: string | null
@@ -56,8 +56,6 @@ export function useSimpleChat(
    *  files, to-dos and routines under "Ordinary work without asking") is answered here and never
    *  listed, unless that answer didn't go. */
   cards: { card: OkCard; prompt: StructuredPromptItem }[]
-  /** Chi's messages the bot hasn't been given yet, after everything in `items`. */
-  waiting: WaitingMessage[]
   /** False when Orca wouldn't take the message. `onUnsent` is called later, up to 30 s on, when one
    *  it took didn't arrive or may not have: the words are the caller's to keep, since Orca would
    *  otherwise put them in the Advanced window's own box, where Chi can't see them. */
@@ -281,7 +279,7 @@ export function useSimpleChat(
   return {
     items,
     agent,
-    waiting: waitingMessages(chat.queuedMessages.cards),
+    ...whileWorking(chat),
     historyLoaded,
     caughtUp,
     cards: shown,

@@ -122,6 +122,7 @@ function SimpleChatSession({
   const offline = useOffline(bot)
   const asks = useAskRules(bot, chat.agent, offline === null)
   const asksFirst = asks.state === 'ready'
+  const maySend = asksFirst && offline === null
   const chatSend = chat.send
   // Nothing is sent to a bot that may not ask first; the words stay in the box. Words that didn't
   // go come back to this bot's box, whichever chat is open by then.
@@ -268,7 +269,13 @@ function SimpleChatSession({
                   onSelectBot={onSelectBot}
                 />
               ))}
-            <WaitingMessages waiting={chat.waiting} botName={bot.name} />
+            <WaitingMessages
+              waiting={chat.waiting}
+              botName={bot.name}
+              sendNow={maySend && chat.cards.length === 0 ? chat.sendNow : null}
+              sendingStops={chat.sendingStops}
+              remove={chat.remove}
+            />
             {chat.limit && showLimit && (
               <div className="rounded-2xl border bg-card p-4" data-simple-limit-card>
                 <div className="text-[15px] font-medium">
@@ -386,6 +393,7 @@ function SimpleChatSession({
         serverName={serverName}
         offline={offline}
         send={submit}
+        stop={offline ? null : chat.stop}
       />
     </NativeChatBotKickoffContext.Provider>
   )

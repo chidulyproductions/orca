@@ -1,6 +1,6 @@
 import { useState, type RefObject } from 'react'
 import { computerName, offlineText } from '../computers'
-import { connectRuntimeHostAndReloadProjects } from '../orca'
+import { cn, connectRuntimeHostAndReloadProjects } from '../orca'
 import { reportSimpleError } from '../report-error'
 import type { Offline } from '../use-computers'
 import { setDraft, useDraft } from './drafts'
@@ -11,6 +11,12 @@ const UNSENT = {
     'This may not have arrived. If it doesn’t show in the chat above, press Enter to send it again.'
 }
 
+// These words alone mean the button, not a message: the bot would only read it once it had finished.
+const STOP_WORDS = /^(?:please )?stop(?: now| it| that| please)?[.!]*$/i
+
+/** Null when there is nothing to stop. */
+export type StopControl = { press: () => void; stopping: boolean }
+
 /** The message box. Words that didn't go are always back in it, with the reason under it. */
 export function Composer({
   boxRef,
@@ -18,7 +24,8 @@ export function Composer({
   botName,
   serverName,
   offline,
-  send
+  send,
+  stop
 }: {
   boxRef: RefObject<HTMLTextAreaElement | null>
   draftKey: string
@@ -27,11 +34,22 @@ export function Composer({
   offline: Offline | null
   /** False when Orca wouldn't take it. */
   send: (text: string) => boolean
+  stop: StopControl | null
 }): React.JSX.Element {
   const draft = useDraft(draftKey)
   const [refused, setRefused] = useState(false)
+  const pressStop = (): void => {
+    if (stop && !stop.stopping) {
+      stop.press()
+    }
+  }
   const submit = (): void => {
     if (!draft.text.trim()) {
+      return
+    }
+    if (stop && STOP_WORDS.test(draft.text.trim())) {
+      setDraft(draftKey, '')
+      pressStop()
       return
     }
     // Nothing is sent while the server can't be reached: the words stay here.
@@ -53,20 +71,45 @@ export function Composer({
           waiting={!!draft.text}
         />
       )}
-      <textarea
-        ref={boxRef}
-        value={draft.text}
-        onChange={(e) => setDraft(draftKey, e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault()
-            submit()
-          }
-        }}
-        rows={2}
-        placeholder={`Message ${botName}…`}
-        className="mx-auto block w-full max-w-[720px] resize-none rounded-2xl border bg-background px-4 py-3 text-[15px] outline-none focus:ring-2 focus:ring-ring"
-      />
+      <div className="relative mx-auto max-w-[720px]">
+        <textarea
+          ref={boxRef}
+          value={draft.text}
+          onChange={(e) => setDraft(draftKey, e.target.value)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) {
+              return
+            }
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              submit()
+            } else if (e.key === 'Escape') {
+              pressStop()
+            }
+          }}
+          rows={2}
+          placeholder={`Message ${botName}…`}
+          className={cn(
+            'block w-full resize-none rounded-2xl border bg-background px-4 py-3 text-[15px] outline-none focus:ring-2 focus:ring-ring',
+            stop && 'pr-14'
+          )}
+        />
+        {stop && (
+          <button
+            type="button"
+            disabled={stop.stopping}
+            // Keeps the typing place in the message box.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={pressStop}
+            aria-label={`${stop.stopping ? 'Stopping' : 'Stop'} ${botName}`}
+            title={stop.stopping ? 'Stopping…' : 'Stop (Esc)'}
+            className="absolute bottom-3 right-3 flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-50"
+            data-simple-stop
+          >
+            <span className="size-3 rounded-[2px] bg-current" />
+          </button>
+        )}
+      </div>
       {why && !offline && (
         <div role="alert" className="mx-auto mt-1 max-w-[720px] text-xs text-destructive">
           {UNSENT[why]}

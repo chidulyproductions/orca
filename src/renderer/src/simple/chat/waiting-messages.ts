@@ -1,14 +1,15 @@
 import type { QueuedMessageCard } from '../orca'
 
-export type WaitingMessage = { id: string; text: string; held: boolean }
+export type WaitingMessage = { id: string; text: string; held: boolean; busy: boolean }
 
 /** Chi's messages the bot hasn't been given yet. `held`: it won't go by itself (the bot's turn
- *  failed or was stopped), so saying "waiting for the bot" would be wrong. */
+ *  failed or was stopped), so saying "waiting for the bot" would be wrong. `busy`: it is already on its way, or going. */
 export function waitingMessages(
   cards: readonly Pick<
     QueuedMessageCard,
     'messageId' | 'text' | 'hold' | 'from' | 'itemOwner' | 'displayText'
-  >[]
+  >[],
+  inFlight: (id: string) => boolean = () => false
 ): WaitingMessage[] {
   return (
     cards
@@ -17,7 +18,8 @@ export function waitingMessages(
       .map((c) => ({
         id: c.messageId,
         text: c.text,
-        held: c.hold !== 'turn' && c.hold !== 'sending'
+        held: c.hold !== 'turn' && c.hold !== 'sending',
+        busy: c.hold === 'sending' || inFlight(c.messageId)
       }))
   )
 }
