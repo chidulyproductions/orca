@@ -36,6 +36,14 @@ function stampedHere(typedBy: TypedBy, here: ThisWindow): boolean {
 // agent's words can sit in it under this Mac's.
 const JOINED_QUEUE = /^Queued #1(?: \(from [^\n]*\))?(?:\n|$)/
 
+const wordsOf = ({ body }: Row): string =>
+  body.kind === 'message'
+    ? body.blocks
+        .flatMap((block) => (block.type === 'text' ? [block.text.trim()] : []))
+        .filter(Boolean)
+        .join('\n\n')
+    : ''
+
 /** A message typed in this window. A positive mark, never the absence of others: a paired phone,
  *  another agent, a routine, a relayed message and Orca's own notices all read false. The window's
  *  handover to a new brain is sent the same way but is not Chi's words. */
@@ -53,10 +61,7 @@ function typedHere(row: Row, here: ThisWindow): boolean {
   ) {
     return false
   }
-  const text = body.blocks
-    .flatMap((block) => (block.type === 'text' ? [block.text.trim()] : []))
-    .filter(Boolean)
-    .join('\n\n')
+  const text = wordsOf(row)
   return readHandover(text) === null && !JOINED_QUEUE.test(text)
 }
 
@@ -98,45 +103,54 @@ function turnsOf(journal: readonly Row[], submissions: readonly AgentJournalSubm
   return { roots, records, openers: structuredAgentTurnAnchors(ordered, submissions) }
 }
 
-/** Whether Chi's own typed message opened this turn, with nothing else in it: design §4, "Bots
+/** What Chi typed in this turn; null unless his own typed message opened it, with nothing else in it: design §4, "Bots
  *  talking to each other". Read as Orca reads a turn (its opener, plus every message steered into
  *  it), never from "the last message in the chat": Chi typing while a card waits must not turn
- *  another bot's turn into his. False when the turn's record isn't loaded or has no opener. */
-function turnIsChis(turnId: string, { roots, records, openers }: Turns, here: ThisWindow): boolean {
+ *  another bot's turn into his. Null when the turn's record isn't loaded or has no opener. */
+function chisWords(
+  turnId: string,
+  { roots, records, openers }: Turns,
+  here: ThisWindow
+): string | null {
   const at = records.findIndex((record) => record.id === turnId)
   // A turn the bot resumed by itself (a background task finished) names itself as its opener. Orca
   // pins it on a message still on its way, which may be one Chi has just typed.
   if (at === -1 || records[at]?.openedItself) {
-    return false
+    return null
   }
   const previous = records[at - 1]?.index ?? -1
   const openerId = openers.get(turnId)
   // The opener must be Chi's own typed message (a card press or a slash command that opened the
   // turn is not), and never one from before the turn record ahead of it.
   const opener = roots.find((row, index) => row.itemId === openerId && index > previous)
-  return (
-    opener !== undefined &&
-    typedHere(opener, here) &&
-    roots.filter((row) => steeredWords(row, turnId)).every((row) => typedHere(row, here))
-  )
+  if (opener === undefined) {
+    return null
+  }
+  const said = [opener, ...roots.filter((row) => steeredWords(row, turnId))]
+  return said.every((row) => typedHere(row, here)) ? said.map(wordsOf).join('\n') : null
 }
 
-/** Whether the turn an approval belongs to is Chi's. The approval names its own turn; false when it
+/** What Chi typed in the turn an approval belongs to, when that turn is his; else null. The approval
+ *  names its own turn; null when it
  *  names none, when that turn isn't the newest (the approval outlived its turn), or for a sub-agent:
  *  one left running from another bot's turn is stamped with whatever turn is open now. */
-export function approvalTurnByChi(
+export function approvalTurnWords(
   prompt: Pick<Row, 'turnScope' | 'agentId' | 'parentAgentId' | 'producerKind'>,
   journal: readonly Row[],
   submissions: readonly AgentJournalSubmission[],
   here: ThisWindow
-): boolean {
+): string | null {
   if (prompt.turnScope?.kind !== 'turn' || agentJournalItemSubagentId(prompt) !== null) {
-    return false
+    return null
   }
   const turnId = prompt.turnScope.turnItemId
   const turns = turnsOf(journal, submissions)
-  return turns.records.at(-1)?.id === turnId && turnIsChis(turnId, turns, here)
+  return turns.records.at(-1)?.id === turnId ? chisWords(turnId, turns, here) : null
 }
+
+/** Whether the turn an approval belongs to is Chi's. */
+export const approvalTurnByChi = (...args: Parameters<typeof approvalTurnWords>): boolean =>
+  approvalTurnWords(...args) !== null
 
 /** The name in a command that is one plain `orca bot create --offer --name …`; null for anything
  *  else, or when it can't be read with certainty. */
@@ -178,6 +192,6 @@ export function offerTurnReader(
       .slice(underWay.index + 1, at)
       .findLast((row) => offeredName(row) === botName.trim())?.turnScope
     const fromTurn = scope?.kind === 'turn' && scope.turnItemId === turnId
-    return { turnId, byChi: fromTurn && turnIsChis(turnId, turns, here) }
+    return { turnId, byChi: fromTurn && chisWords(turnId, turns, here) !== null }
   }
 }

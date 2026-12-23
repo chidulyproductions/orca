@@ -3,7 +3,10 @@ import { readBotMailCommand, type BotMailCommand } from './bot-mail-command'
 import { readBotOfferCommand, type BotOfferCommand } from './bot-offer-command'
 import { freeFileAsk, readFileAsk, type FileAsk } from './file-ask'
 import { readLookOnlyCommand, type LookOnly } from './look-only-command'
-import { readOwnNotesWrite } from './own-notes'
+import { readBotRoutineCommand, type BotRoutine } from './bot-routine-command'
+import { readBotTodoCommand, todoText, type BotTodo } from './bot-todo-command'
+import { isNotesSearch } from './notes-search-command'
+import { readOwnFileWrite } from './own-files'
 
 export type OkButton = { optionId: string; label: string; primary: boolean }
 export type OkCard = {
@@ -25,12 +28,18 @@ export type OkCard = {
   look?: LookOnly
   /** The new bot this approval would only suggest to Chi, when its whole command is exactly that. */
   offer?: BotOfferCommand
-  /** The bot's own notes this approval would save, when it writes exactly one of those files and
-   *  the window may answer it (see `mayAnswerNotes`); `file` is its path inside the bot's home. */
-  notes?: { file: string }
-  /** With `mail`, `look` or `offer`: the option that allows it this once, set only when the window
+  /** The file in the bot's own folder this approval would save, when it writes exactly that and the
+   *  window may answer it (see `mayAnswerFile`); `file` is its path inside the bot's home. */
+  ownFile?: { file: string }
+  /** What this approval would do with a to-do list, when its whole command is exactly that. */
+  todo?: BotTodo
+  /** The routine (or a lookup before one) this approval is for, when its whole command is that. */
+  routine?: BotRoutine
+  /** The whole command only searches the bot's own notes, and the window knows its folder. */
+  search?: true
+  /** With any of the fields above: the option that allows it this once, set only when the window
    *  may answer for Chi (see `mayAnswerFor`); no-press.ts then decides whether it does. Always set
-   *  with `notes`. */
+   *  with `ownFile`. */
   allowOnceId?: string
 }
 
@@ -47,11 +56,11 @@ type Option = { id: string; label: string; intent?: string }
 // "Allow always" is left out on purpose: the simple window only ever approves one action at a time.
 function approvalButtons(options: readonly Option[]): OkButton[] {
   const ok = options.find((o) => o.intent === 'allow_once')
-  const change = options.find((o) => o.intent === 'reject_once')
-  if (ok || change) {
+  const dismiss = options.find((o) => o.intent === 'reject_once')
+  if (ok || dismiss) {
     return [
       ...(ok ? [{ optionId: ok.id, label: 'OK', primary: true }] : []),
-      ...(change ? [{ optionId: change.id, label: 'Change', primary: !ok }] : [])
+      ...(dismiss ? [{ optionId: dismiss.id, label: 'Dismiss', primary: !ok }] : [])
     ]
   }
   return ownLabels(options)
@@ -248,11 +257,16 @@ const PLAIN_ASK_REASONS: ReadonlySet<string> = new Set([
 const askedForAPlainReason = (body: Approval): boolean =>
   body.decisionReason === undefined || PLAIN_ASK_REASONS.has(body.decisionReason)
 
-/** Whether the window may answer a notes write for Chi: only when Orca gives no reason at all for
+// Claude's one reason for asking about the notes search Orca teaches (seen live, 2026-12-23).
+const askedForFindExec = (body: Approval): boolean =>
+  body.blockedPath === undefined &&
+  body.decisionReason?.startsWith("find with '-exec' executes commands or modifies files") === true
+
+/** Whether the window may answer a file write for Chi: only when Orca gives no reason at all for
  *  the ask, which is how Claude asks for a file inside the bot's own folder in ask mode (seen live,
  *  2026-12-13 to -21). A path Claude itself places outside that folder comes with a reason, and
- *  stays Chi's. Claude gives no reason for a link that leads out: notes-links.ts catches those. */
-function mayAnswerNotes(body: Approval): boolean {
+ *  stays Chi's. Claude gives no reason for a link that leads out: own-file-links.ts catches those. */
+function mayAnswerFile(body: Approval): boolean {
   return (
     body.personOnly !== true &&
     body.matchedAskRule === undefined &&
@@ -305,6 +319,30 @@ export function okCardOf(
         const text = LOOK_TEXT[look]
         return { id: prompt.itemId, text, detail: command, buttons, look, ...plain }
       }
+      const todo = readBotTodoCommand(command)
+      if (todo) {
+        const summary = todo.does === 'add' ? { summary: todo.title } : {}
+        const text = todoText(todo)
+        return { id: prompt.itemId, text, ...summary, detail: command, buttons, todo, ...plain }
+      }
+      const routine = readBotRoutineCommand(command)
+      if (routine) {
+        const making = routine.does === 'create'
+        return {
+          id: prompt.itemId,
+          text: making ? 'Wants to set up a routine' : 'Wants to look up how routines are set up',
+          ...(making ? { summary: `${routine.name}\n\n${routine.prompt}` } : {}),
+          detail: command,
+          buttons,
+          routine,
+          ...plain
+        }
+      }
+      if (home !== null && isNotesSearch(command)) {
+        const text = 'Wants to search its own notes'
+        const known = askedForFindExec(body) ? answer : {}
+        return { id: prompt.itemId, text, detail: command, buttons, search: true, ...known }
+      }
     }
     const file = readFileAsk(body, botHome) ?? openCodeFile(body, tools, botHome)
     // A file card gets the window's own sentence, never the approval's words for it.
@@ -322,14 +360,14 @@ export function okCardOf(
       buttons,
       ...(file?.warning ? { warning: file.warning } : {})
     }
-    // Worded like any other file card: until the disk has been looked at (notes-links.ts), the
+    // Worded like any other file card: until the disk has been looked at (own-file-links.ts), the
     // window doesn't claim the file is the bot's own.
-    const saved = mayAnswerNotes(body) ? readOwnNotesWrite(body.toolName, body.detail, home) : null
+    const saved = mayAnswerFile(body) ? readOwnFileWrite(body.toolName, body.detail, home) : null
     const allow = saved ? body.options.find((o) => o.intent === 'allow_once') : undefined
     return saved && allow
       ? {
           ...card,
-          notes: { file: saved.file },
+          ownFile: { file: saved.file },
           allowOnceId: allow.id
         }
       : card

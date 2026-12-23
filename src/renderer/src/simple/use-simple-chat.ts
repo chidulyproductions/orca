@@ -4,7 +4,6 @@ import {
   agentJournalItemSubagentId,
   agentSessionLatestFailureLine,
   botTarget,
-  openBotChat,
   readBotHomeDir,
   useBotHome,
   useBots,
@@ -14,13 +13,19 @@ import {
   type StructuredPromptItem
 } from './orca'
 import { currentBrain } from './brains'
+import {
+  lookFirst,
+  mayAnswerRequest,
+  noteRequestAnswered,
+  onceFor,
+  staysChis
+} from './chat/before-answering'
 import { freeLimitHit } from './chat/free-limit'
-import { mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
+import { isThisBot, mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
 import { noPressAnswer } from './chat/no-press'
-import { notesFileIsReal } from './chat/notes-links'
 import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
-import { approvalTurnByChi, offerTurnReader, type ThisWindow } from './chat/turn-by-chi'
+import { approvalTurnWords, offerTurnReader, type ThisWindow } from './chat/turn-by-chi'
 import { waitingMessages, type WaitingMessage } from './chat/waiting-messages'
 import { arrivedMessages } from './chat/arrived-messages'
 import { reportSimpleError } from './report-error'
@@ -28,65 +33,12 @@ import { useChatSummary } from './use-chat-summary'
 import { useMyDeviceId, useServerName } from './use-computers'
 import type { Unsent } from './chat/drafts'
 
-/** The bot's Home Chat id; opens it once if the host hasn't made one yet. A failed open is shown,
- *  with a retry, never left as "Opening chat…" forever (CEO review). */
-export function useBotSessionId(bot: Bot): {
-  id: string | null
-  failed: boolean
-  retry: () => void
-} {
-  const [opened, setOpened] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  // Orca rebuilds bot objects on every refresh; depending on `bot` itself would re-open the chat
-  // again and again while there's no chat id, so the effect keys on the two fields a ref needs.
-  useEffect(() => {
-    if (bot.chatSessionId) {
-      return
-    }
-    let live = true
-    setFailed(false)
-    openBotChat({ hostId: bot.hostId, id: bot.id })
-      .then((id) => {
-        if (live) {
-          setOpened(id)
-        }
-      })
-      .catch((error: unknown) => {
-        reportSimpleError('open this chat')(error)
-        if (live) {
-          setFailed(true)
-        }
-      })
-    return () => {
-      live = false
-    }
-  }, [bot.hostId, bot.id, bot.chatSessionId, attempt])
-  return {
-    id: bot.chatSessionId ?? opened,
-    failed,
-    retry: () => setAttempt((n) => n + 1)
-  }
-}
-
 const LINKED_TEXT = 'Wants to write through a link that may lead outside its own folder'
+const LINKED_SEARCH_TEXT =
+  'Wants to search its notes through a link that may lead outside its folder'
 
 // A card the window answered itself that is still there after this long is shown to Chi after all.
 const UNANSWERED_AFTER_MS = 20_000
-
-// One answer without a press per request, for as long as the window is open: the request's id (with
-// its chat) and the card that used it. Shared by the open chat and the background watcher, so a bot
-// can't answer the same request over and over, each answer waking the bot that asked.
-const answeredRequests = new Map<string, string>()
-
-function mayAnswerRequest(sessionId: string, messageId: string, cardKey: string): boolean {
-  const used = answeredRequests.get(`${sessionId}:${messageId}`)
-  return used === undefined || used === cardKey
-}
-
-function noteRequestAnswered(sessionId: string, messageId: string, cardKey: string): void {
-  answeredRequests.set(`${sessionId}:${messageId}`, cardKey)
-}
 
 export function useSimpleChat(
   bot: Bot,
@@ -101,8 +53,8 @@ export function useSimpleChat(
   caughtUp: boolean
   /** The cards Chi has to answer. What needs no press (design §4: mail under "Bots talking to each
    *  other", a list under "Looking without asking", a suggested bot under "Making a bot", its own
-   *  notes under "Saving its own notes without asking") is answered here and never listed, unless
-   *  that answer didn't go. */
+   *  files, to-dos and routines under "Ordinary work without asking") is answered here and never
+   *  listed, unless that answer didn't go. */
   cards: { card: OkCard; prompt: StructuredPromptItem }[]
   /** Chi's messages the bot hasn't been given yet, after everything in `items`. */
   waiting: WaitingMessage[]
@@ -153,7 +105,7 @@ export function useSimpleChat(
   const bots = useBots()
   const myDeviceId = useMyDeviceId(bot)
   const serverName = useServerName(bot)
-  // Only a bot on Claude saves its notes without a press: a free brain's rules file sits in the
+  // Only a bot on Claude saves its files without a press: a free brain's rules file sits in the
   // same folder and its approvals name no tool.
   const ownHome = useBotHome(bot)
   const botHome = ownHome?.folderPath ?? null
@@ -191,7 +143,8 @@ export function useSimpleChat(
       const card = okCardOf(prompt, own ? tools : [], names, serverName ?? undefined, home, botHome)
       // A card that comes back at a new revision is a new ask.
       const key = `${prompt.itemId}:${prompt.revision}`
-      const turnByChi = (): boolean => approvalTurnByChi(prompt, journal, submissions, here)
+      const words = (): string | null => approvalTurnWords(prompt, journal, submissions, here)
+      const turnByChi = (): boolean => words() !== null
       const flowsWith = noPressAnswer(
         card,
         caughtUp,
@@ -201,11 +154,14 @@ export function useSimpleChat(
             sessionId,
             received,
             turnByChi: turnByChi()
-          }) &&
-          (mail.kind !== 'reply' || mayAnswerRequest(sessionId, mail.messageId, key)),
-        turnByChi
+          }),
+        turnByChi,
+        (named) => isThisBot(named, who)
       )
-      return { card, prompt, key, flowsWith }
+      const once = onceFor(card, prompt)
+      const used = once !== null && !mayAnswerRequest(sessionId, once, key)
+      const goes = flowsWith !== null && !used && !staysChis(card, own, words, journal)
+      return { card, prompt, key, once, flowsWith: goes ? flowsWith : null }
     })
   }, [
     chat.prompts,
@@ -226,19 +182,23 @@ export function useSimpleChat(
   // waiting after a while) comes back as an ordinary card, so nothing is ever stuck behind a card
   // Chi can't see.
   const [notSent, setNotSent] = useState<ReadonlySet<string>>(() => new Set())
-  // Notes cards whose file turned out to be a link, or behind one.
+  // File and search cards whose file turned out to be a link, or behind one.
   const [linked, setLinked] = useState<ReadonlySet<string>>(() => new Set())
   // When each card was answered here.
   const tried = useRef(new Map<string, number>())
+  // Cards given to Chi after all: a slow look at the disk never answers one already on screen.
+  const given = useRef(new Set<string>())
   const respond = hold.respond
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = []
-    for (const { card, prompt, key, flowsWith } of cards) {
+    for (const { card, prompt, key, once, flowsWith } of cards) {
       if (flowsWith === null) {
         continue
       }
-      const failed = (): void =>
+      const failed = (): void => {
+        given.current.add(key)
         setNotSent((keys) => (keys.has(key) ? keys : new Set([...keys, key])))
+      }
       const answeredAt = tried.current.get(key)
       if (answeredAt !== undefined) {
         // Still here: if it stays past the wait (the answer never settled, or went nowhere), show it.
@@ -246,16 +206,19 @@ export function useSimpleChat(
         continue
       }
       // Checked again here: two answers to one request can be waiting in the same render.
-      if (card.mail?.kind === 'reply') {
-        if (!mayAnswerRequest(sessionId, card.mail.messageId, key)) {
+      if (once !== null) {
+        if (!mayAnswerRequest(sessionId, once, key)) {
           failed()
           continue
         }
-        noteRequestAnswered(sessionId, card.mail.messageId, key)
+        noteRequestAnswered(sessionId, once, key)
       }
       tried.current.set(key, Date.now())
       timers.push(setTimeout(failed, UNANSWERED_AFTER_MS))
       const send = (): void => {
+        if (given.current.has(key)) {
+          return
+        }
         void Promise.resolve(respond(prompt, { kind: 'option', optionId: flowsWith }))
           .then((result) => {
             if (result === null) {
@@ -264,20 +227,22 @@ export function useSimpleChat(
           })
           .catch(failed)
       }
-      if (card.notes === undefined) {
+      const list = (folder: string): ReturnType<typeof readBotHomeDir> =>
+        ownHome ? readBotHomeDir(ownHome, folder) : Promise.reject(new Error('no home'))
+      const looked = lookFirst(card, bot, list)
+      if (looked === null) {
         send()
         continue
       }
-      // A notes file is looked at on the bot's disk first: a link there could lead anywhere.
-      const list = (folder: string): ReturnType<typeof readBotHomeDir> =>
-        ownHome ? readBotHomeDir(ownHome, folder) : Promise.reject(new Error('no home'))
-      void notesFileIsReal(card.notes.file, list)
-        .then((real) => {
-          if (real) {
+      void looked
+        .then((fine) => {
+          if (fine) {
             send()
             return
           }
-          setLinked((keys) => new Set([...keys, key]))
+          if (card.ownFile ?? card.search) {
+            setLinked((keys) => new Set([...keys, key]))
+          }
           failed()
         })
         .catch(failed)
@@ -287,13 +252,16 @@ export function useSimpleChat(
         clearTimeout(timer)
       }
     }
-  }, [cards, respond, sessionId, ownHome])
+  }, [cards, respond, sessionId, ownHome, bot])
   const shown = useMemo(
     () =>
       cards
         .filter((c) => c.flowsWith === null || notSent.has(c.key))
-        // Said plainly: "save to its own notes" would be untrue of a file that is somewhere else.
-        .map((c) => (linked.has(c.key) ? { ...c, card: { ...c.card, text: LINKED_TEXT } } : c)),
+        // Said plainly: "its own file" would be untrue of a file that is somewhere else.
+        .map((c) => {
+          const text = c.card.search ? LINKED_SEARCH_TEXT : LINKED_TEXT
+          return linked.has(c.key) ? { ...c, card: { ...c.card, text } } : c
+        }),
     [cards, notSent, linked]
   )
   const waitingForOk = shown.length > 0

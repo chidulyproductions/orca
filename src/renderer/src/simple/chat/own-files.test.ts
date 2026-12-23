@@ -1,48 +1,81 @@
 import { describe, expect, it } from 'vitest'
-import { readOwnNotesWrite } from './own-notes'
+import { readOwnFileWrite } from './own-files'
 
 const HOME = '/Users/chi/.orca/bots/gig-bot'
 const input = (file_path: unknown, extra: object = {}): string =>
   JSON.stringify({ file_path, content: 'x', ...extra }, null, 2)
 const read = (path: unknown, tool = 'Write', home: string | null = HOME): unknown =>
-  readOwnNotesWrite(tool, input(path), home)
+  readOwnFileWrite(tool, input(path), home)
 
-describe('readOwnNotesWrite', () => {
+describe('readOwnFileWrite', () => {
   it('reads the bot’s description and its memory, written or edited', () => {
     expect(read(`${HOME}/SOUL.md`)).toEqual({
-      notes: 'description',
       path: `${HOME}/SOUL.md`,
       file: 'SOUL.md'
     })
-    expect(read(`${HOME}/MEMORY.md`)).toMatchObject({ notes: 'memory', file: 'MEMORY.md' })
-    expect(read(`${HOME}/MEMORY.md`, 'Edit')).toMatchObject({ notes: 'memory' })
-    expect(read(`${HOME}/memory/may-gigs.md`)).toMatchObject({ notes: 'memory' })
+    expect(read(`${HOME}/MEMORY.md`)).toMatchObject({ file: 'MEMORY.md' })
+    expect(read(`${HOME}/MEMORY.md`, 'Edit')).toMatchObject({ file: 'MEMORY.md' })
+    expect(read(`${HOME}/memory/may-gigs.md`)).toMatchObject({ file: 'memory/may-gigs.md' })
     expect(read(`${HOME}/memory/journal/2026-12.md`)).toMatchObject({
-      notes: 'memory',
       file: 'memory/journal/2026-12.md'
     })
-    expect(read(`${HOME}/memory/Load in times.md`)).toMatchObject({ notes: 'memory' })
+    expect(read(`${HOME}/memory/Load in times.md`)).toMatchObject({
+      file: 'memory/Load in times.md'
+    })
     expect(read(`${HOME}/SOUL.md`, 'Write', `${HOME}/`)).toMatchObject({ file: 'SOUL.md' })
   })
 
-  it('leaves the files that hold the bot’s rules, and every other file in its home', () => {
+  it('reads any ordinary file in its own folder (Chi, 2026-12-23)', () => {
+    for (const name of [
+      'songs.txt',
+      'notes.md',
+      'memory/notes.txt',
+      'sets/2026/june wedding.csv',
+      'Été/liste.txt',
+      'page.v2.html'
+    ]) {
+      expect(read(`${HOME}/${name}`), name).toMatchObject({ file: name })
+      expect(read(`${HOME}/${name}`, 'Edit'), name).toMatchObject({ file: name })
+    }
+  })
+
+  it('leaves the files that hold the bot’s rules or settings, wherever they sit', () => {
     for (const name of [
       'AGENTS.md',
+      'AGENTS.override.md',
+      'GEMINI.md',
+      'agentſ.md',
+      'Bot.json',
+      'sub/bot.json',
+      'sub/opencode.json',
+      'opencode.jsonc',
+      'skills/tidy/SKILL.md',
+      'skills/tidy/run.sh',
+      'Skills/tidy/notes.md',
+      'sub/skills/a.md',
+      'tidy/SKILL.md',
+      'commands/go.md',
+      'agents/helper.md',
+      'hooks/hooks.json',
+      'plugins/a/plugin.json',
+      '.env',
+      '.mcp.json',
+      '.opencode/opencode.json',
+      '.git/hooks/pre-commit.sh',
+      // No ending: git reads a folder holding HEAD and config as a repository, hooks and all.
+      'HEAD',
+      'config',
+      'hooks/pre-commit',
+      'sub/HEAD',
+      'odd.',
+      'odd.a b',
       'CLAUDE.md',
       'bot.json',
       'opencode.json',
-      'notes.txt',
-      'notes.md',
-      'soul.md',
-      'memory.md',
-      'SOUL.md.bak',
       'memory',
       'memory/',
       'memory/.md',
-      'memory/notes.txt',
       'memory/notes',
-      'memory/notes.MD',
-      'MEMORY/notes.md',
       'memory/.hidden.md',
       'memory/.git/notes.md',
       '.claude/settings.json',
@@ -108,7 +141,7 @@ describe('readOwnNotesWrite', () => {
     ]) {
       expect(read(`${HOME}/SOUL.md`, tool), tool).toBeNull()
     }
-    expect(readOwnNotesWrite(undefined, input(`${HOME}/SOUL.md`), HOME)).toBeNull()
+    expect(readOwnFileWrite(undefined, input(`${HOME}/SOUL.md`), HOME)).toBeNull()
   })
 
   it('assumes nothing when the home is unknown or is not a real folder path', () => {
@@ -122,16 +155,16 @@ describe('readOwnNotesWrite', () => {
 
   it('assumes nothing from an input it cannot read whole', () => {
     const whole = input(`${HOME}/SOUL.md`)
-    expect(readOwnNotesWrite('Write', null, HOME)).toBeNull()
-    expect(readOwnNotesWrite('Write', '', HOME)).toBeNull()
+    expect(readOwnFileWrite('Write', null, HOME)).toBeNull()
+    expect(readOwnFileWrite('Write', '', HOME)).toBeNull()
     // Orca cuts a long input short and ends it with an ellipsis; it then no longer parses.
-    expect(readOwnNotesWrite('Write', `${whole.slice(0, -6)}…`, HOME)).toBeNull()
-    expect(readOwnNotesWrite('Write', `${HOME}/SOUL.md`, HOME)).toBeNull()
-    expect(readOwnNotesWrite('Write', JSON.stringify(`${HOME}/SOUL.md`), HOME)).toBeNull()
+    expect(readOwnFileWrite('Write', `${whole.slice(0, -6)}…`, HOME)).toBeNull()
+    expect(readOwnFileWrite('Write', `${HOME}/SOUL.md`, HOME)).toBeNull()
+    expect(readOwnFileWrite('Write', JSON.stringify(`${HOME}/SOUL.md`), HOME)).toBeNull()
     expect(
-      readOwnNotesWrite('Write', JSON.stringify([{ file_path: `${HOME}/SOUL.md` }]), HOME)
+      readOwnFileWrite('Write', JSON.stringify([{ file_path: `${HOME}/SOUL.md` }]), HOME)
     ).toBeNull()
-    expect(readOwnNotesWrite('Write', 'null', HOME)).toBeNull()
+    expect(readOwnFileWrite('Write', 'null', HOME)).toBeNull()
     expect(read(42)).toBeNull()
     expect(read([`${HOME}/SOUL.md`])).toBeNull()
     expect(read(undefined)).toBeNull()
@@ -140,13 +173,13 @@ describe('readOwnNotesWrite', () => {
   it('takes the path from file_path alone, never a look-alike key', () => {
     for (const key of ['path', 'filePath', 'notebook_path', 'target']) {
       const detail = JSON.stringify({ [key]: `${HOME}/SOUL.md`, content: 'x' })
-      expect(readOwnNotesWrite('Write', detail, HOME), key).toBeNull()
+      expect(readOwnFileWrite('Write', detail, HOME), key).toBeNull()
     }
     // A second path in the same input is somewhere else the tool might write.
     for (const key of ['path', 'filePath', 'notebook_path']) {
       expect(read(`${HOME}/SOUL.md`, 'Write', HOME), key).not.toBeNull()
       const detail = input(`${HOME}/SOUL.md`, { [key]: '/etc/hosts' })
-      expect(readOwnNotesWrite('Write', detail, HOME), key).toBeNull()
+      expect(readOwnFileWrite('Write', detail, HOME), key).toBeNull()
     }
   })
 })

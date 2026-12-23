@@ -15,7 +15,7 @@ const ASK = [
 const FALLBACK_TEXT = "This bot asked something the simple window can't show yet."
 
 describe('okCardOf', () => {
-  it('turns an approval into plain words with OK and Change, never "Allow always"', () => {
+  it('turns an approval into plain words with OK and Dismiss, never "Allow always"', () => {
     const card = okCardOf(
       prompt({
         kind: 'approval',
@@ -30,7 +30,7 @@ describe('okCardOf', () => {
       detail: 'rm -rf ~/x',
       buttons: [
         { optionId: 'allow-once', label: 'OK', primary: true },
-        { optionId: 'reject-once', label: 'Change', primary: false }
+        { optionId: 'reject-once', label: 'Dismiss', primary: false }
       ]
     })
   })
@@ -286,7 +286,7 @@ describe('bot mail on an OK card', () => {
     expect(card.detail).toBe(SEND)
     expect(card.mail).toMatchObject({ kind: 'send', to: 'Wedding Music' })
     expect(card.allowOnceId).toBe('allow-once')
-    expect(card.buttons.map((b) => b.label)).toEqual(['OK', 'Change'])
+    expect(card.buttons.map((b) => b.label)).toEqual(['OK', 'Dismiss'])
   })
 
   it('never puts a name it can’t match to a bot in the headline; a question reads as a question', () => {
@@ -394,7 +394,7 @@ describe('bot mail on an OK card', () => {
     } as StructuredPromptItem
     expect(okCardOf(plain).allowOnceId).toBe('allow-once')
     expect(card.mail).toBeUndefined()
-    expect(card.buttons.map((b) => b.label)).toEqual(['OK', 'Change'])
+    expect(card.buttons.map((b) => b.label)).toEqual(['OK', 'Dismiss'])
     expect(okCardOf(claudeBash('orca bot chats')).text).toBe('Wants to see its own list of chats')
     expect(okCardOf(claudeBash('orca automations list')).text).toBe(
       'Wants to see your list of routines'

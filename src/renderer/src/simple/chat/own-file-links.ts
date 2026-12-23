@@ -6,12 +6,12 @@ export type ListedEntry = { name: string; isDirectory: boolean; isSymlink: boole
 const fold = (name: string): string =>
   name.normalize('NFKD').toLowerCase().toUpperCase().toLowerCase()
 
-/** Whether a notes file really lies in the bot's home: every folder on the way down is a real
+/** Whether a file really lies in the bot's home: every folder on the way down is a real
  *  folder and the file, if it exists, a real file. Claude follows a link without saying so (seen
- *  live, 2026-12-21), so a link planted in the notes folder would otherwise carry a write out of
- *  the home. `file`: the path inside the home, already checked by own-notes.ts. `list`: the
+ *  live, 2026-12-21), so a link planted in it would otherwise carry a write out of
+ *  the home. `file`: the path inside the home, already checked by own-files.ts. `list`: the
  *  entries of a folder inside the home ('' is the home itself). Anything unclear is not real. */
-export async function notesFileIsReal(
+export async function ownFileIsReal(
   file: string,
   list: (folder: string) => Promise<readonly ListedEntry[]>
 ): Promise<boolean> {

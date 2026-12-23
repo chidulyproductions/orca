@@ -111,7 +111,7 @@ function placeOf(path: string, folder: string): string | null {
   return fold(path).startsWith(`${fold(folder)}/`) ? UNCLEAR : ELSEWHERE
 }
 
-// A home that is not a Mac or Linux path is treated as unknown, as own-notes.ts does.
+// A home that is not a Mac or Linux path is treated as unknown, as own-files.ts does.
 const folderOf = (home: string | null | undefined): string =>
   home?.startsWith('/') ? home.replace(/\/+$/, '') : ''
 

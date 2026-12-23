@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from './orca'
 import { useSimpleChat } from './use-simple-chat'
@@ -10,12 +10,17 @@ const world = vi.hoisted(() => {
   const home: { at: { folderPath: string } | null } = { at: null }
   type Entry = { name: string; isDirectory: boolean; isSymlink: boolean }
   const list = vi.fn(async (_home: unknown, _folder: string): Promise<Entry[]> => [])
-  return { chat, home, list, respond: vi.fn(async () => ({})) }
+  const rpc = vi.fn(
+    async (_bot: unknown, _method: string, _params: unknown): Promise<unknown> => ({})
+  )
+  const bots: { all: unknown[] } = { all: [] }
+  return { chat, home, list, rpc, bots, respond: vi.fn(async () => ({})) }
 })
 
 vi.mock('./orca', async (original) => ({
   ...(await original<object>()),
-  useBots: () => [],
+  useBots: () => world.bots.all,
+  callBotRpc: world.rpc,
   useStructuredAgentSession: () => world.chat,
   useBotHome: () => world.home.at,
   readBotHomeDir: world.list,
@@ -32,15 +37,16 @@ afterEach(() => {
   cleanup()
   vi.clearAllMocks()
   world.home.at = null
+  world.bots.all = []
 })
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; the hook reads only these fields of its bot.
 const bot = { hostId: 'local', id: 'maker', name: 'Maker', agent: 'claude' } as Bot
 
 /** A chat whose newest turn was opened by `typedBy`, with one offer command waiting for an OK. */
-function chatOpenedBy(typedBy: object): void {
+function chatOpenedBy(typedBy: object, said = 'Make me a gig bot'): void {
   const thread = { revision: 1, turnScope: { kind: 'thread' } }
-  const blocks = [{ type: 'text', text: 'Make me a gig bot' }]
+  const blocks = [{ type: 'text', text: said }]
   const journal = [
     {
       ...thread,
@@ -262,4 +268,146 @@ it('says where a free-brain bot’s file is, and still leaves its own notes to C
   expect(ask(`${HOME}/SOUL.md`, helper)).toEqual(['Wants to run something on your Mac'])
   expect(world.respond).not.toHaveBeenCalled()
   expect(world.list).not.toHaveBeenCalled()
+})
+
+/** A turn opened by `by`, with these commands waiting for an OK, one approval each. */
+function chatWithCommands(
+  by: string,
+  commands: string[],
+  extra: object = {},
+  said = 'Remind me every day'
+): void {
+  chatOpenedBy({ by }, said)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; chatOpenedBy has just put these there.
+  const [first] = world.chat.prompts as { body: object }[]
+  world.chat.prompts = commands.map((command, i) => ({
+    ...first,
+    itemId: `p${i + 1}`,
+    turnScope: { kind: 'turn', turnItemId: 't1' },
+    ...extra,
+    body: { ...first?.body, detail: JSON.stringify({ command }) }
+  }))
+}
+const HELPER = { agentId: 'helper-1', parentAgentId: 'main', producerKind: 'subagent' }
+
+it('answers a change to the bot’s own to-do, after looking up whose it is', async () => {
+  world.rpc.mockResolvedValue({ item: { owner: { botId: 'maker' } } })
+  chatWithCommands('agent', ['orca bot item done 4'])
+  const { result } = renderHook(() => useSimpleChat(bot, 's1'))
+  await waitFor(() => expect(world.respond).toHaveBeenCalledTimes(1))
+  expect(world.rpc.mock.calls[0]?.slice(1)).toEqual([
+    'bots.items.owner.show',
+    { item: '4', newest: true }
+  ])
+  expect(result.current.cards).toEqual([])
+})
+
+it('shows the card for another bot’s to-do, one it can’t look up, and a helper’s', async () => {
+  world.rpc.mockResolvedValue({ item: { owner: { botId: 'chief' } } })
+  chatWithCommands('host', ["orca bot item comment 4 --text 'hi'"])
+  const other = renderHook(() => useSimpleChat(bot, 's1'))
+  await waitFor(() => expect(other.result.current.cards).toHaveLength(1))
+  other.unmount()
+  world.rpc.mockRejectedValue(new Error('offline'))
+  chatWithCommands('host', ['orca bot item done 5'])
+  const offline = renderHook(() => useSimpleChat(bot, 's2'))
+  await waitFor(() => expect(offline.result.current.cards).toHaveLength(1))
+  offline.unmount()
+  chatWithCommands('host', ["orca bot item add --title 'A'"], HELPER)
+  expect(renderHook(() => useSimpleChat(bot, 's3')).result.current.cards).toHaveLength(1)
+  expect(world.respond).not.toHaveBeenCalled()
+})
+
+const ROUTINE = "orca automations create --bot Maker --name 'A' --prompt 'B' --trigger daily"
+
+it('answers one routine for the bot itself in a turn Chi typed, and asks about a second', () => {
+  world.bots.all = [bot]
+  chatWithCommands('host', [ROUTINE, ROUTINE.replace("'A'", "'C'")])
+  const { result } = renderHook(() => useSimpleChat(bot, 'r1'))
+  expect(world.respond).toHaveBeenCalledTimes(1)
+  expect(result.current.cards.map(({ card }) => card.summary)).toEqual(['C\n\nB'])
+})
+
+it('shows the card for a routine nobody typed for, for another bot, or by a helper', () => {
+  const chief = { ...bot, id: 'chief', name: 'Chief' }
+  world.bots.all = [bot, chief]
+  chatWithCommands('agent', [ROUTINE])
+  expect(renderHook(() => useSimpleChat(bot, 'r2')).result.current.cards).toHaveLength(1)
+  chatWithCommands('host', [ROUTINE.replace('Maker', 'Chief')])
+  expect(renderHook(() => useSimpleChat(bot, 'r3')).result.current.cards).toHaveLength(1)
+  // Chi typed, but nothing about a routine: a page the bot read could have asked for it.
+  chatWithCommands('host', [ROUTINE], {}, 'Summarise this page')
+  expect(renderHook(() => useSimpleChat(bot, 'r6')).result.current.cards).toHaveLength(1)
+  // The same bot, listed on another computer.
+  world.bots.all = [{ ...bot, hostId: 'elsewhere' }]
+  chatWithCommands('host', [ROUTINE])
+  expect(renderHook(() => useSimpleChat(bot, 'r7')).result.current.cards).toHaveLength(1)
+  world.bots.all = [bot, chief]
+  chatWithCommands('host', [ROUTINE], HELPER)
+  expect(renderHook(() => useSimpleChat(bot, 'r4')).result.current.cards).toHaveLength(1)
+  // A second bot by the same name: nobody can say which is meant.
+  world.bots.all = [bot, { ...chief, name: 'maker' }]
+  chatWithCommands('host', [ROUTINE])
+  expect(renderHook(() => useSimpleChat(bot, 'r5')).result.current.cards).toHaveLength(1)
+  expect(world.respond).not.toHaveBeenCalled()
+})
+
+const SEARCH = "find memory -maxdepth 2 -name '*.md' -exec grep -iHE 'fox' {} +"
+
+/** The notes search waiting for an OK, for the reason Claude gives, after `earlier` commands. */
+function chatWithSearch(earlier: string[] = []): void {
+  chatWithCommands('agent', [SEARCH])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; chatWithCommands has just put it there.
+  const [prompt] = world.chat.prompts as { body: object }[]
+  const decisionReason = "find with '-exec' executes commands or modifies files"
+  world.chat.prompts = [{ ...prompt, body: { ...prompt?.body, decisionReason } }]
+  world.chat.liveJournalItems = earlier.map((command, i) => ({
+    itemId: `c${i}`,
+    revision: 1,
+    sequence: 1,
+    body: { kind: 'tool-call', name: 'Bash', state: 'completed', input: { command } }
+  }))
+}
+const NOTES = { name: 'memory', isDirectory: true, isSymlink: false }
+
+it('answers a search of the bot’s own notes, once it has seen no link in them', async () => {
+  world.home.at = { folderPath: HOME }
+  world.list.mockImplementation(async (_home, folder) => (folder === '' ? [NOTES] : []))
+  chatWithSearch(['ls -1'])
+  renderHook(() => useSimpleChat(bot, 'n1'))
+  await waitFor(() => expect(world.respond).toHaveBeenCalledTimes(1))
+})
+
+it('shows the card for a search through a link, or once the shell may be elsewhere', async () => {
+  world.home.at = { folderPath: HOME }
+  world.list.mockResolvedValue([{ ...NOTES, isSymlink: true }])
+  chatWithSearch()
+  const { result } = renderHook(() => useSimpleChat(bot, 'n2'))
+  await waitFor(() =>
+    expect(result.current.cards[0]?.card.text).toBe(
+      'Wants to search its notes through a link that may lead outside its folder'
+    )
+  )
+  world.list.mockResolvedValue([])
+  chatWithSearch(['cd work && ls'])
+  expect(renderHook(() => useSimpleChat(bot, 'n3')).result.current.cards).toHaveLength(1)
+  expect(world.respond).not.toHaveBeenCalled()
+})
+
+it('never answers a card already shown to Chi because the look took too long', async () => {
+  vi.useFakeTimers()
+  try {
+    let found: (entries: (typeof SOUL)[]) => void = () => undefined
+    world.home.at = { folderPath: HOME }
+    world.list.mockImplementation(() => new Promise((resolve) => (found = resolve)))
+    chatWithNotesWrite()
+    const { result } = renderHook(() => useSimpleChat(bot, 'n4'))
+    await act(() => vi.advanceTimersByTimeAsync(20_001))
+    expect(result.current.cards).toHaveLength(1)
+    found([SOUL])
+    await act(() => vi.advanceTimersByTimeAsync(10))
+    expect(world.respond).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
 })

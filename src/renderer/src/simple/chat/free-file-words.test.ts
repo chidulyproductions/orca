@@ -148,11 +148,11 @@ describe('what a free-brain bot’s file card says it wants', () => {
     for (const file of ['SOUL.md', 'MEMORY.md', 'memory/gigs.md']) {
       const notes = card(`${HOME}/${file}`, [write(`${HOME}/${file}`)])
       expect(notes.allowOnceId, file).toBeUndefined()
-      expect(notes.notes, file).toBeUndefined()
+      expect(notes.ownFile, file).toBeUndefined()
       expect(
         notes.buttons.map((b) => b.label),
         file
-      ).toEqual(['OK', 'Change'])
+      ).toEqual(['OK', 'Dismiss'])
     }
   })
 })

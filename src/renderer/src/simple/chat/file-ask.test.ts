@@ -227,8 +227,8 @@ describe('a file card', () => {
     )
     expect(card.warning).toBe(OUTSIDE_WARNING)
     expect(card.allowOnceId).toBeUndefined()
-    expect(card.notes).toBeUndefined()
-    expect(card.buttons.map((b) => b.label)).toEqual(['OK', 'Change'])
+    expect(card.ownFile).toBeUndefined()
+    expect(card.buttons.map((b) => b.label)).toEqual(['OK', 'Dismiss'])
   })
 
   it('keeps the old details when the path can’t be read', () => {

@@ -194,11 +194,11 @@ describe('a file card, with the bot’s folder known', () => {
   it('has no warning, and answers nothing new, for a file inside', () => {
     const helper = okCardOf(write(`${HOME}/SOUL.md`), [], undefined, undefined, null, HOME)
     expect(helper.warning).toBeUndefined()
-    expect(helper.notes).toBeUndefined()
+    expect(helper.ownFile).toBeUndefined()
     expect(helper.allowOnceId).toBeUndefined()
     const own = okCardOf(write(`${HOME}/SOUL.md`), [], undefined, undefined, HOME, HOME)
     expect(own.warning).toBeUndefined()
-    expect(own.notes).toEqual({ file: 'SOUL.md' })
+    expect(own.ownFile).toEqual({ file: 'SOUL.md' })
   })
 
   it('takes the bot’s folder from the notes home when given only that', () => {

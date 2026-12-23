@@ -1,7 +1,7 @@
 // The one door to Orca. Every Orca name simple/ uses comes through here, so an Orca update that
 // renames something breaks this file, not twenty. orca-boundary.test.ts enforces it.
 export { useBots } from '@/lib/bot-catalog'
-export { botRefKey } from '@/lib/bot-hosts'
+export { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 export { cn } from '@/lib/class-names'
 export {
   ContextMenu,
@@ -28,6 +28,7 @@ export type {
 } from '../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
 export { agentSessionLatestFailureLine } from '../../../shared/agent-session/failures/agent-session-visible-failures'
 export type { Bot } from '../../../shared/bot-types'
+export type { BotItem } from '../../../shared/bots/bot-items'
 export type { QueuedMessageCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
 export { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 export { useStructuredAgentSession } from '@/components/native-chat/session/structured/use-structured-agent-session'

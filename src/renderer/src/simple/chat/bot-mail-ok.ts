@@ -31,6 +31,16 @@ export function mailRecipient(to: string, facts: Pick<MailFacts, 'self' | 'bots'
   return only && only.hostId === facts.self.hostId && only.id !== facts.self.id ? only : null
 }
 
+/** Whether a bot named in a command (by name or id) is this very bot: matched as above, so a name
+ *  a second bot shares is nobody's. */
+export function isThisBot(named: string, facts: Pick<MailFacts, 'self' | 'bots'>): boolean {
+  const name = named.trim()
+  const key = name.toLowerCase()
+  const matches = facts.bots.filter((b) => b.id === name || b.name.toLowerCase() === key)
+  const only = matches.length === 1 ? matches[0] : undefined
+  return only?.id === facts.self.id && only.hostId === facts.self.hostId
+}
+
 /** Design §4, "Bots talking to each other": whether this mail goes without an OK card.
  *  A hand-off or question flows when Chi's own message opened the turn (his words are the OK).
  *  An answer flows when it answers a request a bot on this computer really sent into this chat.
