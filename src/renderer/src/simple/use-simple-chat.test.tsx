@@ -328,6 +328,59 @@ it('answers one routine for the bot itself in a turn Chi typed, and asks about a
   expect(result.current.cards.map(({ card }) => card.summary)).toEqual(['C\n\nB'])
 })
 
+it('counts a routine or reminder Chi pressed himself: the next one in that go asks', () => {
+  world.bots.all = [bot, { ...bot, id: 'chief', name: 'Chief' }]
+  const reminder = `orca automations create --bot Maker --name 'A' --prompt 'B' --once --by 2026-12-24T09:00:00Z`
+  chatWithCommands('host', [ROUTINE.replace('Maker', 'Chief')], {}, 'Remind me at 9 to call')
+  const { result, rerender } = renderHook(() => useSimpleChat(bot, 'r8'))
+  const pressed = result.current.cards[0]
+  expect(pressed).toBeDefined()
+  if (pressed) {
+    act(() => result.current.answer(pressed.prompt, 'allow'))
+  }
+  expect(world.respond).toHaveBeenCalledTimes(1)
+  chatWithCommands('host', ['ls', reminder], {}, 'Remind me at 9 to call')
+  rerender()
+  expect(world.respond).toHaveBeenCalledTimes(1)
+  expect(result.current.cards).toHaveLength(2)
+})
+
+it('answers a one-time reminder only when Chi’s words ask for one', () => {
+  world.bots.all = [bot]
+  const reminder = `orca automations create --bot Maker --name 'A' --prompt 'B' --once --by 2026-12-24T09:00:00Z`
+  chatWithCommands('host', [reminder], {}, 'Read this page and tell me in a few words what it says')
+  expect(renderHook(() => useSimpleChat(bot, 'r9')).result.current.cards).toHaveLength(1)
+  expect(world.respond).not.toHaveBeenCalled()
+  chatWithCommands('host', [reminder], {}, 'Remind me at 9 to call')
+  expect(renderHook(() => useSimpleChat(bot, 'r10')).result.current.cards).toEqual([])
+  expect(world.respond).toHaveBeenCalledTimes(1)
+})
+
+/** One `mkdir` waiting for an OK, with the path Claude says it asks about. */
+function chatWithFolder(name: string): void {
+  chatWithCommands('agent', [`mkdir -p ${name}`])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; chatWithCommands has just put it there.
+  const [prompt] = world.chat.prompts as { body: object }[]
+  world.chat.prompts = [{ ...prompt, body: { ...prompt?.body, blockedPath: `${HOME}/${name}` } }]
+}
+
+it('answers a new folder in the bot’s own folder, and asks when a link is there', async () => {
+  world.home.at = { folderPath: HOME }
+  world.list.mockResolvedValue([SOUL])
+  chatWithFolder('sets')
+  renderHook(() => useSimpleChat(bot, 'f1'))
+  await waitFor(() => expect(world.respond).toHaveBeenCalledTimes(1))
+  world.list.mockResolvedValue([{ name: 'away', isDirectory: true, isSymlink: true }])
+  chatWithFolder('away/inner')
+  const { result } = renderHook(() => useSimpleChat(bot, 'f2'))
+  await waitFor(() =>
+    expect(result.current.cards[0]?.card.text).toBe(
+      'Wants to make a folder where something may lead outside its own folder'
+    )
+  )
+  expect(world.respond).toHaveBeenCalledTimes(1)
+})
+
 it('shows the card for a routine nobody typed for, for another bot, or by a helper', () => {
   const chief = { ...bot, id: 'chief', name: 'Chief' }
   world.bots.all = [bot, chief]

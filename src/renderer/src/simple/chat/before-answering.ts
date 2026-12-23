@@ -6,10 +6,11 @@ import {
   type BotItem,
   type StructuredPromptItem
 } from '../orca'
-import { asksForRoutine } from './bot-routine-command'
+import { asksForReminder, asksForRoutine } from './bot-routine-command'
 import { notesAreReal } from './notes-search-command'
 import { commandOf, type OkCard } from './ok-cards'
-import { ownFileIsReal, type ListedEntry } from './own-file-links'
+import { ownFileIsReal, ownFolderIsReal, type ListedEntry } from './own-file-links'
+import { LIST_AFTER_FOLDER_GOES } from './own-folder-command'
 
 // One answer without a press per request, for as long as the window is open: the request's id (with
 // its chat) and the card that used it. Shared by the open chat and the background watcher, so a bot
@@ -58,10 +59,17 @@ export function staysChis(
     // A helper's to-do commands are not the bot's own, like its writes.
     return !own
   }
+  if (card.ownFolders?.thenLists && !LIST_AFTER_FOLDER_GOES) {
+    return true
+  }
   if (card.search) {
     return shellMayHaveMoved(journal)
   }
-  return card.routine?.does === 'create' && !asksForRoutine(words() ?? '')
+  if (card.routine?.does !== 'create') {
+    return false
+  }
+  const asks = card.routine.at === undefined ? asksForRoutine : asksForReminder
+  return !asks(words() ?? '')
 }
 
 /** What the command or path alone can't show, looked up just before the window answers: that a file
@@ -74,6 +82,11 @@ export function lookFirst(
 ): Promise<boolean> | null {
   if (card.ownFile) {
     return ownFileIsReal(card.ownFile.file, list)
+  }
+  if (card.ownFolders) {
+    return Promise.all(card.ownFolders.folders.map((folder) => ownFolderIsReal(folder, list))).then(
+      (real) => real.every(Boolean)
+    )
   }
   if (card.search) {
     return notesAreReal(list)

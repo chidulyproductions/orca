@@ -37,6 +37,8 @@ const LINKED_TEXT = 'Wants to write through a link that may lead outside its own
 const LINKED_SEARCH_TEXT =
   'Wants to search its notes through a link that may lead outside its folder'
 
+const LINKED_FOLDER_TEXT = 'Wants to make a folder where something may lead outside its own folder'
+
 // A card the window answered itself that is still there after this long is shown to Chi after all.
 const UNANSWERED_AFTER_MS = 20_000
 
@@ -238,7 +240,7 @@ export function useSimpleChat(
             send()
             return
           }
-          if (card.ownFile ?? card.search) {
+          if (card.ownFile ?? card.ownFolders ?? card.search) {
             setLinked((keys) => new Set([...keys, key]))
           }
           failed()
@@ -257,7 +259,11 @@ export function useSimpleChat(
         .filter((c) => c.flowsWith === null || notSent.has(c.key))
         // Said plainly: "its own file" would be untrue of a file that is somewhere else.
         .map((c) => {
-          const text = c.card.search ? LINKED_SEARCH_TEXT : LINKED_TEXT
+          const text = c.card.search
+            ? LINKED_SEARCH_TEXT
+            : c.card.ownFolders
+              ? LINKED_FOLDER_TEXT
+              : LINKED_TEXT
           return linked.has(c.key) ? { ...c, card: { ...c.card, text } } : c
         }),
     [cards, notSent, linked]
@@ -296,6 +302,11 @@ export function useSimpleChat(
     limit: hit && brain ? { brainLabel: brain.label } : null,
     lastTurnByChi,
     answer: (prompt, optionId) => {
+      // His own press uses up the one that goes without: a second in the same go asks as well.
+      const pressed = cards.find((c) => c.prompt === prompt)
+      if (pressed && pressed.once !== null) {
+        noteRequestAnswered(sessionId, pressed.once, pressed.key)
+      }
       void Promise.resolve(hold.respond(prompt, { kind: 'option', optionId }))
         .then((result) => {
           // null: Orca refused the answer (its admit()), and the hold has already been released.

@@ -3,10 +3,11 @@ import { readBotMailCommand, type BotMailCommand } from './bot-mail-command'
 import { readBotOfferCommand, type BotOfferCommand } from './bot-offer-command'
 import { freeFileAsk, readFileAsk, type FileAsk } from './file-ask'
 import { readLookOnlyCommand, type LookOnly } from './look-only-command'
-import { readBotRoutineCommand, type BotRoutine } from './bot-routine-command'
+import { readBotRoutineCommand, routineWords, type BotRoutine } from './bot-routine-command'
 import { readBotTodoCommand, todoText, type BotTodo } from './bot-todo-command'
 import { isNotesSearch } from './notes-search-command'
 import { readOwnFileWrite } from './own-files'
+import { readOwnFolderCommand, type OwnFolders } from './own-folder-command'
 
 export type OkButton = { optionId: string; label: string; primary: boolean }
 export type OkCard = {
@@ -35,6 +36,8 @@ export type OkCard = {
   todo?: BotTodo
   /** The routine (or a lookup before one) this approval is for, when its whole command is that. */
   routine?: BotRoutine
+  /** The folders this approval would only make in the bot's own folder. */
+  ownFolders?: OwnFolders
   /** The whole command only searches the bot's own notes, and the window knows its folder. */
   search?: true
   /** With any of the fields above: the option that allows it this once, set only when the window
@@ -327,16 +330,21 @@ export function okCardOf(
       }
       const routine = readBotRoutineCommand(command)
       if (routine) {
-        const making = routine.does === 'create'
         return {
           id: prompt.itemId,
-          text: making ? 'Wants to set up a routine' : 'Wants to look up how routines are set up',
-          ...(making ? { summary: `${routine.name}\n\n${routine.prompt}` } : {}),
+          ...routineWords(routine),
           detail: command,
           buttons,
           routine,
           ...plain
         }
+      }
+      const ownFolders = readOwnFolderCommand(command, home, body.blockedPath)
+      if (ownFolders) {
+        const text =
+          ownFolders.folders.length > 1 ? 'Wants to make folders' : 'Wants to make a folder'
+        const summary = ownFolders.folders.join('\n')
+        return { id: prompt.itemId, text, summary, detail: command, buttons, ownFolders, ...plain }
       }
       if (home !== null && isNotesSearch(command)) {
         const text = 'Wants to search its own notes'

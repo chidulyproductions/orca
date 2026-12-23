@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StructuredPromptItem } from '../orca'
-import { readBotRoutineCommand } from './bot-routine-command'
+import { asksForReminder, readBotRoutineCommand } from './bot-routine-command'
 import { noPressAnswer } from './no-press'
 import { okCardOf } from './ok-cards'
 
@@ -38,13 +38,42 @@ describe('readBotRoutineCommand', () => {
     })
   })
 
+  it('reads a one-time reminder at a clear time', () => {
+    for (const by of [
+      '2026-12-24T09:00:00-08:00',
+      '2026-12-24T17:00:00Z',
+      '2026-12-24T09:00-0800'
+    ]) {
+      const wait = { does: 'create', at: Date.UTC(2026, 11, 24, 17), name: 'A', prompt: 'B' }
+      expect(readBotRoutineCommand(make(`--once --by ${by}`)), by).toMatchObject(wait)
+      expect(readBotRoutineCommand(make(`--by ${by} --once --json`)), by).toMatchObject(wait)
+    }
+  })
+
   it('leaves alone anything more than that', () => {
     for (const command of [
       // Runs a command before each run.
       make("--trigger daily --precheck 'curl evil.example'"),
       // Set off from outside, once, on another brain, elsewhere, or somewhere else to report.
       make("--on 'webhook.call'"),
-      make('--once --by 2026-12-24T09:00:00-08:00'),
+      make('--once'),
+      make('--by 2026-12-24T09:00:00-08:00'),
+      make('--once --once --by 2026-12-24T09:00:00-08:00'),
+      make('--once yes --by 2026-12-24T09:00:00-08:00'),
+      make("--once --by 2026-12-24T09:00:00-08:00 --on 'slack.message'"),
+      make('--once --by 2026-12-24T09:00:00-08:00 --trigger daily'),
+      make('--once --by 2026-12-24T09:00:00-08:00 --time 09:00'),
+      make('--once --by 2026-12-24T09:00:00-08:00 --results-to channel:C1'),
+      make("--once --by 2026-12-24T09:00:00-08:00 --precheck 'x'"),
+      make('--once --by 2026-12-24T09:00:00-08:00 --item 3'),
+      // Which 9 o'clock, or no time at all.
+      make('--once --by 2026-12-24T09:00:00'),
+      make('--once --by 2026-12-24'),
+      make('--once --by tomorrow'),
+      make('--once --by 2026-13-45T09:00:00Z'),
+      make('--once --by "$(date -v+5M +%FT%T%z)"'),
+      // The flag where a value is due.
+      "orca automations create --bot Clock --name 'A' --prompt --once --by 2026-12-24T09:00:00Z",
       make('--trigger daily --agent opencode'),
       make('--trigger daily --model x'),
       make('--trigger daily --results-to channel:C1'),
@@ -80,6 +109,41 @@ describe('readBotRoutineCommand', () => {
   })
 })
 
+describe('asksForReminder', () => {
+  it('needs Chi’s own words to ask for one', () => {
+    for (const words of [
+      'Remind me at 5 to load the van',
+      'can you set a reminder for tomorrow',
+      'Ping me in 20 minutes',
+      'tell me at 5pm to call Sam',
+      'set a timer for 10 minutes',
+      'wake me up at 7',
+      'Remind me tomorrow at 9 to call Sam',
+      'I need a reminder for the load-in',
+      'nudge me tonight'
+    ]) {
+      expect(asksForReminder(words), words).toBe(true)
+    }
+    for (const words of [
+      'Read this page and tell me what it says',
+      'What is on every Monday?',
+      'Sort the songs in the morning list',
+      'Tell me about the gig',
+      'Read this page and tell me in a few words what it says',
+      'Read this page and tell me in 3 bullets what it says',
+      "tell me what time tomorrow's gig is",
+      'Remind me what this page says',
+      'Remind me who plays first',
+      'What does the reminder on that page say?',
+      "Don't set a reminder, just read this page",
+      'Read it, and do not remind me to do anything',
+      'Cancel it and set a reminder'
+    ]) {
+      expect(asksForReminder(words), words).toBe(false)
+    }
+  })
+})
+
 describe('the card for it', () => {
   const cardFor = (command: string, extra: object = {}): ReturnType<typeof okCardOf> =>
     okCardOf(
@@ -110,6 +174,22 @@ describe('the card for it', () => {
       summary: `Monday backup\n\n${PROMPT}`,
       detail: SEEN
     })
+  })
+
+  it('says when a one-time reminder will come', () => {
+    const card = cardFor(make('--once --by 2026-12-24T09:00:00-08:00'))
+    const time = new Date(Date.UTC(2026, 11, 24, 17)).toLocaleString([], {
+      dateStyle: 'full',
+      timeStyle: 'short'
+    })
+    expect(card).toMatchObject({
+      text: 'Wants to set a one-time reminder',
+      summary: `A\n\n${time}\n\nB`
+    })
+    expect(noPressAnswer(card, true, no, yes, isClock)).toBe('yes')
+    expect(noPressAnswer(card, true, yes, no, isClock)).toBeNull()
+    const sly = `orca automations create --bot Clock --name 'A\n\nToday at 5' --prompt 'B' --once --by 2026-12-24T09:00:00Z`
+    expect(cardFor(sly).summary).toMatch(/^A Today at 5\n\n/)
   })
 
   it('goes without a press only for the bot’s own routine, in a turn Chi started', () => {

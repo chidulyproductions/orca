@@ -41,7 +41,7 @@ const RULES_NAMES: ReadonlySet<string> = new Set([
 
 /** A folder or file name that is one plain step down: not empty, not `.` or `..`, not hidden, and
  *  not a name that holds rules. */
-const plainName = (name: string): boolean =>
+export const plainName = (name: string): boolean =>
   name !== '' &&
   !name.startsWith('.') &&
   !UNSAFE_IN_NAME.test(name) &&

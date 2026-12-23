@@ -1,5 +1,6 @@
 /** One entry of a folder listing, as Orca reports it (a link is never followed). */
 export type ListedEntry = { name: string; isDirectory: boolean; isSymlink: boolean }
+type List = (folder: string) => Promise<readonly ListedEntry[]>
 
 // Two names a Mac's disk treats as one: it ignores case and how accents are composed. Lower,
 // upper, lower again: "ẞ" only meets "ss" that way.
@@ -11,11 +12,15 @@ const fold = (name: string): string =>
  *  live, 2026-12-21), so a link planted in it would otherwise carry a write out of
  *  the home. `file`: the path inside the home, already checked by own-files.ts. `list`: the
  *  entries of a folder inside the home ('' is the home itself). Anything unclear is not real. */
-export async function ownFileIsReal(
-  file: string,
-  list: (folder: string) => Promise<readonly ListedEntry[]>
-): Promise<boolean> {
-  const steps = file.split('/')
+export const ownFileIsReal = (file: string, list: List): Promise<boolean> =>
+  isReal(file, list, false)
+
+/** The same for a folder a bot wants to make: new, or already a real folder. */
+export const ownFolderIsReal = (folder: string, list: List): Promise<boolean> =>
+  isReal(folder, list, true)
+
+async function isReal(path: string, list: List, endsInFolder: boolean): Promise<boolean> {
+  const steps = path.split('/')
   let folder = ''
   for (const [index, step] of steps.entries()) {
     const entries = await list(folder)
@@ -26,7 +31,7 @@ export async function ownFileIsReal(
       // in this folder under a name the disk matches in a way `fold` doesn't know: any link asks.
       return entries.every((entry) => entry.isSymlink === false)
     }
-    const wantsFolder = index < steps.length - 1
+    const wantsFolder = endsInFolder || index < steps.length - 1
     if (
       same.length > 1 ||
       only.name !== step ||

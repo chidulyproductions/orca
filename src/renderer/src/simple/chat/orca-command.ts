@@ -17,7 +17,10 @@ const PLAIN = /[A-Za-z0-9_\-:./=@,+%]/
 /** Splits a command into its words exactly as a shell would, or null when any part of it could
  *  mean more than its plain words: the answer decides whether Chi is asked, so anything this can't
  *  read with certainty is refused, never guessed. */
-function shellWords(command: string): string[] | null {
+export function shellWords(command: string): string[] | null {
+  if (command.length > MAX_COMMAND_LENGTH) {
+    return null
+  }
   const words: string[] = []
   let word: string | null = null
   let i = 0
@@ -90,24 +93,33 @@ export function orcaCommandWords(full: string): string[] | null {
   return words
 }
 
-/** Reads `--flag value` pairs, each flag at most once and only from `allowed`. */
+/** Reads `--flag value` pairs, each flag at most once and only from `allowed`. `alone`: flags that
+ *  take no value; one that is given maps to ''. */
 export function flagPairs(
   words: readonly string[],
-  allowed: ReadonlySet<string>
+  allowed: ReadonlySet<string>,
+  alone: readonly string[] = []
 ): Map<string, string> | null {
   const out = new Map<string, string>()
-  for (let i = 0; i < words.length; i += 2) {
+  let i = 0
+  while (i < words.length) {
     const flag = words[i]
-    const value = words[i + 1]
-    if (flag === undefined || value === undefined || !allowed.has(flag) || out.has(flag)) {
+    if (flag === undefined || out.has(flag)) {
       return null
     }
+    if (alone.includes(flag)) {
+      out.set(flag, '')
+      i += 1
+      continue
+    }
+    const value = words[i + 1]
     // Orca's CLI reads any word starting with -- as a flag even where a value is due (quoted or
     // not), so "--body --file=x" would attach a file. Such a value is never plain text.
-    if (value.startsWith('--')) {
+    if (value === undefined || !allowed.has(flag) || value.startsWith('--')) {
       return null
     }
     out.set(flag, value)
+    i += 2
   }
   return out
 }
