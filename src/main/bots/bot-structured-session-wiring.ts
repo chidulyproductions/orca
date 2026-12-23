@@ -4,6 +4,7 @@ import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
+import { askFirstOrStop } from '../simple/ask-first-start'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
@@ -227,13 +228,13 @@ export function botStructuredSessionWiring(deps: {
       }
     },
     // Every launch of a bot's chat, Look around too: a copy left in its config would be readable by it.
-    prepareSessionLaunch: async (record) => {
+    prepareSessionLaunch: async (record, launchDirectory) => {
       const bot = botOfRecord(record)
       if (bot) {
+        await askFirstOrStop(record, launchDirectory, botHomeFolder(bot))
         await deps.scrubToolSecrets?.(bot)
-        await linkBotOwnSkills(botHomeFolder(bot), {
-          agent: botSessionAgent(bot.agent, record.provider)
-        }).catch((error: unknown) => {
+        const agent = botSessionAgent(bot.agent, record.provider)
+        await linkBotOwnSkills(botHomeFolder(bot), { agent }).catch((error: unknown) => {
           console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
         })
       }

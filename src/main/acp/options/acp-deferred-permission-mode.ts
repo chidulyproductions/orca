@@ -2,6 +2,7 @@ import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isOpenCode } from '../../../shared/simple/opencode-ask'
 import type { AcpOptionWriteBound } from './acp-session-option-write'
 import {
   type AcpDeferredPermissionHooks,
@@ -94,7 +95,8 @@ export function applyAcpPermissionModeWithDeferral(
   hooks?: AcpDeferredPermissionHooks
 ): Promise<void> {
   if (!session.spec.permissionModeConfig) {
-    if (mode === 'auto') {
+    // A free bot is refused at its next start in any mode but ask, so it can't change while it runs.
+    if (mode === 'auto' || (mode !== 'ask' && isOpenCode(session.spec.agent))) {
       return Promise.reject(
         new Error(`${session.spec.agent} requires a restart to switch to ${mode}`)
       )

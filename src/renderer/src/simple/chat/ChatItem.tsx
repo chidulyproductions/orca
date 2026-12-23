@@ -68,6 +68,12 @@ export function ChatItem({
           {item.lines.join('\n')}
         </div>
       )
+    case 'routine-failed':
+      return (
+        <div className="text-sm text-destructive" data-simple-routine-failed>
+          {item.text}
+        </div>
+      )
     case 'needs-you':
       return (
         <div className="rounded-2xl border bg-card p-4" data-simple-ok-card>
@@ -88,6 +94,12 @@ export function ChatItem({
     case 'waiting-for-ok':
       return <div className="text-sm text-muted-foreground">Waiting for your OK</div>
     case 'stuck':
-      return <div className="text-sm text-destructive">{bot.name} got stuck. Try asking again.</div>
+      return (
+        <div className="text-sm text-destructive">
+          {item.why
+            ? `${bot.name} didn’t start. ${item.why}`
+            : `${bot.name} got stuck. Try asking again.`}
+        </div>
+      )
   }
 }

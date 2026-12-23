@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { normalizeLoadedAutomationRuns } from '../persistence/loading-store/profile-loading/normalize-loaded-state-collections'
 import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
@@ -41,4 +41,29 @@ describe('a run answered together with another message', () => {
     expect(runs.map((r) => r.status)).toEqual(['completed', 'dispatch_failed'])
     expect(saved).toBe(true)
   })
+})
+
+it('leaves the reason a run could not start in its note, not only that it failed', async () => {
+  const noteToChat = vi.fn(async () => {})
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a failed run reads only the notice and note dependencies given here.
+  const deps = {
+    noteToChat,
+    homeOf: () => null,
+    notify: () => {}
+  } as unknown as BotRunDeliveryDependencies
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial run; only these fields are read.
+  const result = {
+    automation: { id: 'a1', name: 'Gig check' },
+    run: { id: 'r1' },
+    bot: { id: 'b1', name: 'Gig Bot', agent: 'opencode', notifications: {} },
+    target: { runsIn: 'new', resultsTo: 'chat' },
+    sessionId: 's1',
+    ended: { outcome: 'failure', message: '', error: 'The rules are missing.' }
+  } as unknown as BotRunResult
+  await deliverBotRunResult(deps, result)
+  expect(noteToChat).toHaveBeenCalledWith(
+    result.bot,
+    null,
+    expect.objectContaining({ outcome: 'couldNotFinish', result: 'The rules are missing.' })
+  )
 })

@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import { isOpenCode } from '../../../shared/simple/opencode-ask'
 import { OpenCodeAskBlocked, ensureOpenCodeAsks } from './ensure-opencode-asks'
 import { useBotHome, type Bot } from './orca'
 
 export type AskRules = 'checking' | 'ready' | 'blocked' | 'failed'
-
-const isOpenCode = (agent: string | null): boolean => agent === 'opencode' || agent === 'opencode2'
 
 /** Whether this bot is known to ask before it acts, checked each time its chat opens: OpenCode
  *  ignores Orca's own 'ask' setting, and its rules file can be missing or overruled by now.

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OPENCODE_ASK_CONTENT_BEFORE } from '../../../shared/simple/opencode-ask'
 import type { Bot, BotHome } from './orca'
 import { BRAINS, type Brain } from './brains'
 import { OpenCodeAskBlocked, ensureOpenCodeAsks } from './ensure-opencode-asks'
-import { OPENCODE_ASK_CONTENT_BEFORE } from './opencode-ask'
 import { switchBrain } from './switch-brain'
 
 const orca = vi.hoisted(() => {

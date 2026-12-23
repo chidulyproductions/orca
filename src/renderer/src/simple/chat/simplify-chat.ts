@@ -1,3 +1,4 @@
+import { ASK_FIRST_WHY } from '../../../../shared/simple/ask-first-why'
 import {
   agentJournalItemSubagentId,
   botRequestCardText,
@@ -37,6 +38,8 @@ export type SimpleChatItem =
   | { kind: 'to-other-bot'; id: string; text: string }
   /** What the bot saved to, or dropped from, its notes this turn: already done, so a quiet line. */
   | { kind: 'notes'; id: string; lines: string[] }
+  /** A routine's run that couldn't start or didn't finish, with the reason Orca kept. */
+  | { kind: 'routine-failed'; id: string; text: string }
   /** An Orca bot card (connector offer, Google setup…) the simple window can't draw. */
   | { kind: 'needs-you'; id: string; text: string }
   /** The recap sent to Claude when a free brain ran out: Chi didn't type it, so it is a quiet line. */
@@ -44,7 +47,8 @@ export type SimpleChatItem =
   | { kind: 'working' }
   /** The bot is paused on an OK card Chi hasn't answered: it isn't working, it's waiting on him. */
   | { kind: 'waiting-for-ok' }
-  | { kind: 'stuck' }
+  /** `why`: our own reason for not starting it, when that is what stopped it. */
+  | { kind: 'stuck'; why?: string }
 
 export const NEEDS_YOU_TEXT = "This bot needs something the simple window can't show yet."
 
@@ -88,6 +92,26 @@ function words(m: NativeChatMessage, hasCard: (b: NativeChatBotCardBlock) => boo
     )
     .filter(Boolean)
     .join('\n\n')
+}
+
+/** Orca wraps our own reasons in a sentence for programmers; any other reason is shown as it is. */
+const askFirstWhy = (error: string): string | undefined =>
+  Object.values(ASK_FIRST_WHY).find((why) => error.includes(why))
+const plainWhy = (error: string): string => askFirstWhy(error) ?? error
+
+/** What to say of a routine's run that failed; null for any other message. '' when a chat took
+ *  the same run later (`ran`). */
+function routineFailure(m: NativeChatMessage, ran: ReadonlySet<string>): string | null {
+  const unstarted = m.automationRunNotStarted
+  if (unstarted) {
+    return ran.has(unstarted.run.runId)
+      ? ''
+      : `The routine “${unstarted.run.automation.name}” didn’t start. ${plainWhy(unstarted.error)}`
+  }
+  const result = m.blocks.flatMap((b) => (b.type === 'text' ? [b.automationResult] : []))[0]
+  return result?.outcome === 'couldNotFinish'
+    ? `The routine “${result.automationName}” didn’t finish. ${plainWhy(result.result)}`
+    : null
 }
 
 const noCard = (): boolean => false
@@ -136,6 +160,8 @@ export function simplifyChat(
   state: {
     working: boolean
     stuck: boolean
+    /** The failure's own words. */
+    stuckOn?: string
     waitingForOk: boolean
     /** Without it every offer asks. */
     offerTurn?: OfferTurnReader
@@ -147,12 +173,18 @@ export function simplifyChat(
   const items: SimpleChatItem[] = []
   // Turns that already led to an offer, proven or not: only a turn's first can need no press.
   const offeredIn = new Set<string>()
+  const ran = new Set(messages.flatMap((m) => (m.automationRun ? [m.automationRun.runId] : [])))
   for (const m of messages) {
     // Sub-agent rows share the session timeline; only the bot's own thread belongs here.
     if (agentJournalItemSubagentId(m) !== null) {
       continue
     }
-    if (typedByChi(m)) {
+    const failed = routineFailure(m, ran)
+    if (failed !== null) {
+      if (failed) {
+        items.push({ kind: 'routine-failed', id: m.id, text: failed })
+      }
+    } else if (typedByChi(m)) {
       const t = words(m, hasCard)
       const handover = readHandover(t)
       if (handover) {
@@ -232,7 +264,8 @@ export function simplifyChat(
     items.push(state.waitingForOk ? { kind: 'waiting-for-ok' } : { kind: 'working' })
   }
   if (state.stuck) {
-    items.push({ kind: 'stuck' })
+    const why = askFirstWhy(state.stuckOn ?? '')
+    items.push({ kind: 'stuck', ...(why ? { why } : {}) })
   }
   return items
 }

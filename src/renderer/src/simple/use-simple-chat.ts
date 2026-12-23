@@ -134,13 +134,14 @@ export function useSimpleChat(
     ? null
     : (agentSessionLatestFailureLine(chat.journalItems).line?.fact ?? null)
   const stuck = failure !== null
+  // The provider's own words, only when it sent text; never a stringified object.
+  const failureText = typeof failure?.detail?.text === 'string' ? failure.detail.text : ''
   const { usageLimit, agent } = useChatSummary(bot, sessionId)
   const brain = currentBrain(bot)
   const hit = freeLimitHit({
     onFreeBrain: brain?.free === true,
     failureKind: failure?.kind ?? null,
-    // The provider's own words, only when it sent text; never a stringified object.
-    failureText: typeof failure?.detail?.text === 'string' ? failure.detail.text : '',
+    failureText,
     usageLimit
   })
   const historyLoaded = chat.status === 'ready'
@@ -303,10 +304,11 @@ export function useSimpleChat(
       simplifyChat(messages, {
         working: chat.isWorking,
         stuck,
+        stuckOn: failureText,
         waitingForOk,
         offerTurn: offerTurnReader(drawn, submissions, here)
       }),
-    [messages, chat.isWorking, stuck, waitingForOk, drawn, submissions, here]
+    [messages, chat.isWorking, stuck, failureText, waitingForOk, drawn, submissions, here]
   )
   return {
     items,

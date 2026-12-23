@@ -23,6 +23,10 @@ export const OPENCODE_ASK_RULES: readonly Rule[] = [
   { action: 'read', resource: '*.env.example', effect: 'allow' }
 ]
 
+/** OpenCode's two names in Orca: the program and the installer's alias for its 2.x. */
+export const isOpenCode = (agent: string | null): boolean =>
+  agent === 'opencode' || agent === 'opencode2'
+
 export const OPENCODE_ASK_FOLDER = '.opencode'
 export const OPENCODE_ASK_FILE = `${OPENCODE_ASK_FOLDER}/opencode.json`
 

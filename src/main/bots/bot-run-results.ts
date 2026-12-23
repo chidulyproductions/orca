@@ -171,10 +171,10 @@ export async function deliverBotRunResult(
       result.sessionId
     )
     const error = COPY.failed(ended.outcome)
-    await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
     const why =
       ended.error ??
       structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(bot.agent) ?? undefined)
+    await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || why || error)
     return { status: 'dispatch_failed', error: why ?? error, ...botTurnStartFailureFlags(ended) }
   }
   const message = quietBotResultText(ended.message.trim())

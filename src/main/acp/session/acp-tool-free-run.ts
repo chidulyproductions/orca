@@ -13,6 +13,7 @@ import { acpStructuredPermissionHandler } from '../requests/acp-structured-permi
 import type { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { denyAcpTextTaskPermission } from '../text-task/acp-text-task-policy'
 import type { AcpStructuredChild } from './children/acp-structured-child'
+import { askFirstBeforeStart } from '../../simple/ask-first-start'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -40,6 +41,12 @@ export function withAcpToolFreeFolder(
     try {
       // Agents compare the session folder with their own resolved cwd (macOS /var is /private/var).
       const cwd = await realpath(folder.path)
+      // OpenCode only asks where its rules are, and this folder is new.
+      await askFirstBeforeStart(
+        { provider: basis.record.provider, permissionMode: 'ask' },
+        cwd,
+        cwd
+      )
       const composed = await part({ ...basis, launchDirectory: async () => cwd }, identity)
       const { release } = composed.launch
       const releaseAll = async (): Promise<void> => {

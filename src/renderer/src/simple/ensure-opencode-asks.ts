@@ -1,10 +1,9 @@
+import { OPENCODE_ASK_FILE, OPENCODE_ASK_FOLDER } from '../../../shared/simple/opencode-ask'
 import {
-  OPENCODE_ASK_CONTENT,
-  OPENCODE_ASK_CONTENT_BEFORE,
-  OPENCODE_ASK_FILE,
-  OPENCODE_ASK_FOLDER,
-  openCodeAskPlan
-} from './opencode-ask'
+  NOTICED_AFTER_MS,
+  placeAskRules,
+  type AskRulesHome
+} from '../../../shared/simple/opencode-ask-place'
 import {
   botHomeKey,
   botHomePath,
@@ -28,76 +27,52 @@ export class OpenCodeAskBlocked extends Error {
   }
 }
 
-// OpenCode notices a new settings file by itself, within a second when measured on 2.5.1.
-const NOTICED_AFTER_MS = 2_000
-
-async function readOrNull(home: BotHome, relativePath: string): Promise<string | null> {
-  try {
-    return await readBotHomeFile(home, relativePath)
-  } catch (error) {
-    if (isConfirmedFileNotFoundError(error)) {
-      return null
+function askRulesHome(home: BotHome): AskRulesHome {
+  return {
+    list: (folder) => readBotHomeDir(home, folder),
+    read: async (path) => {
+      try {
+        return await readBotHomeFile(home, path)
+      } catch (error) {
+        if (isConfirmedFileNotFoundError(error)) {
+          return null
+        }
+        throw error
+      }
+    },
+    makeFolder: () =>
+      createRuntimePath(
+        {
+          target: botTarget(home.bot),
+          worktreeId: folderWorkspaceKey(home.bot.folderWorkspaceId),
+          worktreePath: home.folderPath
+        },
+        botHomePath(home, OPENCODE_ASK_FOLDER),
+        'directory'
+      ),
+    // Only writes if the file is still as just read (missing stays missing), so nothing is clobbered.
+    write: async (text, existing) => {
+      const result = await writeBotHomeFile(home, OPENCODE_ASK_FILE, text, {
+        expectedSignature: getDiskBaselineSignature(existing ?? ''),
+        allowMissing: existing === null
+      })
+      if (!result.ok) {
+        throw new Error(
+          `${OPENCODE_ASK_FILE} changed while it was being written (${result.diskConflict})`
+        )
+      }
     }
-    throw error
   }
-}
-
-function makeAskFolder(home: BotHome): Promise<void> {
-  const at = {
-    target: botTarget(home.bot),
-    worktreeId: folderWorkspaceKey(home.bot.folderWorkspaceId),
-    worktreePath: home.folderPath
-  }
-  return createRuntimePath(at, botHomePath(home, OPENCODE_ASK_FOLDER), 'directory')
-}
-
-/** A hand-written opencode.json(c) can't loosen the bot's own rules, but it can add a helper or a
- *  plugin that has none. */
-async function hasOwnSettings(home: BotHome, names: readonly string[]): Promise<boolean> {
-  const own = names.filter((name) => /^opencode\.jsonc?$/i.test(name))
-  const texts = await Promise.all(own.map((name) => readBotHomeFile(home, name)))
-  return texts.some((text) => text.trim() !== '' && text !== OPENCODE_ASK_CONTENT_BEFORE)
 }
 
 async function putAskRules(home: BotHome): Promise<void> {
-  const root = await readBotHomeDir(home, '')
-  const own = await hasOwnSettings(
-    home,
-    root.map((entry) => entry.name)
-  )
-  if (own) {
+  const found = await placeAskRules(askRulesHome(home))
+  if (found === 'blocked') {
     throw new OpenCodeAskBlocked()
   }
-  const folder = root.find((entry) => entry.name.toLowerCase() === OPENCODE_ASK_FOLDER)
-  if (folder && (folder.isSymlink || !folder.isDirectory)) {
-    throw new OpenCodeAskBlocked()
+  if (found === 'written') {
+    await new Promise((resolve) => setTimeout(resolve, NOTICED_AFTER_MS))
   }
-  const beside = folder ? await readBotHomeDir(home, OPENCODE_ASK_FOLDER) : []
-  const existing = folder ? await readOrNull(home, OPENCODE_ASK_FILE) : null
-  const plan = openCodeAskPlan(
-    existing,
-    beside.map((entry) => entry.name)
-  )
-  if (plan === 'ready') {
-    return
-  }
-  if (plan === 'blocked') {
-    throw new OpenCodeAskBlocked()
-  }
-  if (!folder) {
-    await makeAskFolder(home)
-  }
-  // Only writes if the file is still as just read (missing stays missing), so nothing is clobbered.
-  const result = await writeBotHomeFile(home, OPENCODE_ASK_FILE, OPENCODE_ASK_CONTENT, {
-    expectedSignature: getDiskBaselineSignature(existing ?? ''),
-    allowMissing: existing === null
-  })
-  if (!result.ok) {
-    throw new Error(
-      `${OPENCODE_ASK_FILE} changed while it was being written (${result.diskConflict})`
-    )
-  }
-  await new Promise((resolve) => setTimeout(resolve, NOTICED_AFTER_MS))
 }
 
 // One check per bot at a time: a second one asked for meanwhile waits for the same answer, so it

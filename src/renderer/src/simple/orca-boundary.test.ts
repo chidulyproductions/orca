@@ -14,12 +14,13 @@ function simpleFiles(dir = SIMPLE, prefix = '.'): string[] {
   )
 }
 
-/** Does `spec`, imported from `file`, reach outside simple/? npm packages don't. */
+/** Does `spec`, imported from `file`, reach outside simple/? npm packages don't, and
+ *  src/shared/simple/ is ours too: what the window and the engine both use. */
 function leavesSimple(file: string, spec: string): boolean {
   if (spec.startsWith('@/')) {
     return true
   }
-  if (!spec.startsWith('.')) {
+  if (!spec.startsWith('.') || spec.includes('/shared/simple/')) {
     return false
   }
   const depth = file.split('/').length - 2
@@ -34,6 +35,7 @@ describe('the one door to Orca', () => {
     expect(leavesSimple('./x.ts', './orca')).toBe(false)
     expect(leavesSimple('./chat/x.ts', '../orca')).toBe(false)
     expect(leavesSimple('./chat/x.ts', '../../../../shared/bot-types')).toBe(true)
+    expect(leavesSimple('./x.ts', '../../../shared/simple/opencode-ask')).toBe(false)
     expect(leavesSimple('./x.ts', 'react')).toBe(false)
   })
 

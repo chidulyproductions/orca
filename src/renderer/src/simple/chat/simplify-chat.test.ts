@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ASK_FIRST_WHY } from '../../../../shared/simple/ask-first-why'
 import type { BotCreateOfferRecord, NativeChatMessage } from '../orca'
 import { handoverMessage } from './finish-on-claude'
 import {
@@ -89,6 +90,13 @@ describe('simplifyChat', () => {
     expect(simplifyChat([], { ...idle, working: true })).toEqual([{ kind: 'working' }])
     expect(simplifyChat([], { ...idle, stuck: true })).toEqual([{ kind: 'stuck' }])
     expect(simplifyChat([], idle)).toEqual([])
+    // A refused start says why: asking again wouldn't help. Any other failure stays as it was.
+    expect(simplifyChat([], { ...idle, stuck: true, stuckOn: ASK_FIRST_WHY.settings })).toEqual([
+      { kind: 'stuck', why: ASK_FIRST_WHY.settings }
+    ])
+    expect(simplifyChat([], { ...idle, stuck: true, stuckOn: 'ECONNRESET' })).toEqual([
+      { kind: 'stuck' }
+    ])
   })
 
   it('says it is waiting for Chi, not working, while an OK card waits', () => {
@@ -146,6 +154,46 @@ describe('simplifyChat', () => {
       idle
     )
     expect(items).toEqual([])
+  })
+
+  it('says which routine failed and why, until it was sent again', () => {
+    const run = { runId: 'r1', automation: { name: 'Gig check' } }
+    const again = { ...run, runId: 'r2' }
+    const why = `Orca couldn't prepare OpenCode to start: ${ASK_FIRST_WHY.mode}`
+    const note = (outcome: 'finished' | 'couldNotFinish', result: string) => ({
+      automationId: 'a1',
+      automationName: 'Gig check',
+      botName: 'Gig Bot',
+      runId: 'r1',
+      trigger: 'schedule' as const,
+      outcome,
+      result,
+      at: 0
+    })
+    const items = simplifyChat(
+      [
+        msg('system', [], { automationRunNotStarted: junk({ run, error: why }) }),
+        msg('system', [], {
+          automationRunNotStarted: junk({ run, error: 'No room on the disk.' })
+        }),
+        // Run again later, and that time a chat took it: Orca keeps both rows.
+        msg('system', [], { automationRunNotStarted: junk({ run: again, error: why }) }),
+        msg('user', [text('check the gigs')], { automationRun: junk(again) }),
+        msg('system', [
+          // As Orca keeps it: on the note's own line, not on the message.
+          { ...text('Gig check couldn’t finish'), automationResult: note('couldNotFinish', why) }
+        ]),
+        msg('system', [
+          { ...text('Gig check finished'), automationResult: note('finished', 'All set.') }
+        ])
+      ],
+      idle
+    )
+    expect(items.map((i) => ('text' in i ? [i.kind, i.text] : [i.kind]))).toEqual([
+      ['routine-failed', `The routine “Gig check” didn’t start. ${ASK_FIRST_WHY.mode}`],
+      ['routine-failed', 'The routine “Gig check” didn’t start. No room on the disk.'],
+      ['routine-failed', `The routine “Gig check” didn’t finish. ${ASK_FIRST_WHY.mode}`]
+    ])
   })
 
   describe('bot-create offers', () => {
