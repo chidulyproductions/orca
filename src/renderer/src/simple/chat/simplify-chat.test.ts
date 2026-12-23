@@ -119,7 +119,8 @@ describe('simplifyChat', () => {
       [reply],
       idle,
       // Injected reader: the real one needs fully-formed card payloads.
-      (block) => (block === cardLine ? [junk({ kind: 'connectorOffer' })] : [])
+      (block) =>
+        block === cardLine ? [junk({ kind: 'connectorOffer', value: { source: 'github' } })] : []
     )
     expect(items).toEqual([
       { kind: 'from-bot', id: reply.id, text: 'Sure.' },
@@ -131,13 +132,26 @@ describe('simplifyChat', () => {
     ])
   })
 
+  it('draws Orca’s own card for connecting Google, and no other connector’s', () => {
+    const line = text('Maker asks to connect Google.')
+    const read = (card: object): (string | undefined)[] =>
+      simplifyChat([msg('system', [line])], idle, () => [junk(card)]).map((i) => i.kind)
+    const offer = (value: object): object => ({ kind: 'connectorOffer', value })
+    expect(read(offer({ botId: 'b', source: 'google' }))).toEqual(['connect-google'])
+    expect(read({ kind: 'googleSetup', value: { botId: 'b', runId: 'r', card: 'path' } })).toEqual([
+      'connect-google'
+    ])
+    expect(read(offer({ botId: 'b', source: 'slack' }))).toEqual(['needs-you'])
+    expect(read(offer({ botId: 'b', source: 'google', signIn: true }))).toEqual(['needs-you'])
+  })
+
   it('keeps card lines out of the bot words and sub-agent cards out of the chat', () => {
     const cardLine = {
       ...text('Offer text'),
       connectorOffer: { botId: 'b', source: 'github' as const }
     }
     const reader: CardReader = (block) =>
-      block === cardLine ? [junk({ kind: 'connectorOffer' })] : []
+      block === cardLine ? [junk({ kind: 'connectorOffer', value: { source: 'github' } })] : []
     expect(simplifyChat([msg('assistant', [cardLine], { agentId: 'x' })], idle, reader)).toEqual([])
     expect(simplifyChat([msg('assistant', [cardLine])], idle, reader).map((i) => i.kind)).toEqual([
       'needs-you'
@@ -307,7 +321,7 @@ describe('simplifyChat', () => {
     it('keeps any other card on the status line as needs-you', () => {
       const other = text('Connect?')
       const items = simplifyChat([msg('system', [other], { id: 'sys2' })], idle, (b) =>
-        b === other ? [junk({ kind: 'connectorOffer' })] : []
+        b === other ? [junk({ kind: 'connectorOffer', value: { source: 'github' } })] : []
       )
       expect(items).toEqual([{ kind: 'needs-you', id: 'sys2:0', text: NEEDS_YOU_TEXT }])
     })
@@ -494,7 +508,10 @@ describe('bots talking to each other', () => {
     const line = text('Memory updated')
     const reader: CardReader = (block) =>
       block === line
-        ? [{ kind: 'memoryUpdated', value: saved }, junk({ kind: 'connectorOffer' })]
+        ? [
+            { kind: 'memoryUpdated', value: saved },
+            junk({ kind: 'connectorOffer', value: { source: 'github' } })
+          ]
         : []
     const kinds = simplifyChat([msg('system', [line], { id: 's' })], idle, reader).map(
       (i) => i.kind

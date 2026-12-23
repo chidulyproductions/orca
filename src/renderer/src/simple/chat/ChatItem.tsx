@@ -1,5 +1,6 @@
 import { BotItemMarkdown, type Bot } from '../orca'
 import { LiveFace } from '../LiveFace'
+import { ConnectGoogleCard } from './ConnectGoogleCard'
 import { ImportPlanCard } from './ImportPlanCard'
 import { MakeBotCard } from './MakeBotCard'
 import { MyMessage } from './MyMessage'
@@ -85,6 +86,19 @@ export function ChatItem({
             cardId={item.messageId}
             caughtUp={caughtUp && maySend}
             replaced={item.replaced}
+          />
+        </OnBotsComputer>
+      )
+    case 'connect-google':
+      return (
+        <OnBotsComputer bot={bot} sessionId={sessionId}>
+          <ConnectGoogleCard
+            card={item.card}
+            cardId={item.messageId}
+            line={item.line}
+            bot={bot}
+            sessionId={sessionId}
+            mayAct={caughtUp && maySend}
           />
         </OnBotsComputer>
       )

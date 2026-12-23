@@ -54,7 +54,10 @@ export type SimpleChatItem =
   | { kind: 'import-done'; id: string; text: string }
   /** A routine's run that couldn't start or didn't finish, with the reason Orca kept. */
   | { kind: 'routine-failed'; id: string; text: string }
-  /** An Orca bot card (connector offer, Google setup…) the simple window can't draw. */
+  /** A card of Orca's own that works as it is in this window: connecting Google. `line`: Orca's
+   *  words for it, for when its bot can't be read. */
+  | { kind: 'connect-google'; id: string; messageId: string; card: GoogleCard; line: string }
+  /** An Orca bot card (another connector's offer…) the simple window can't draw. */
   | { kind: 'needs-you'; id: string; text: string }
   /** The recap sent to Claude when a free brain ran out: Chi didn't type it, so it is a quiet line. */
   | { kind: 'handover'; id: string; fromBrain: string; toBrain?: string }
@@ -63,6 +66,13 @@ export type SimpleChatItem =
   | { kind: 'waiting-for-ok' }
   /** `why`: our own reason for not starting it, when that is what stopped it. */
   | { kind: 'stuck'; why?: string }
+
+export type GoogleCard = Extract<NativeChatBlockBotCard, { kind: 'connectorOffer' | 'googleSetup' }>
+
+/** Google only: the other connectors' buttons open dialogs that live in the Advanced window. */
+const isGoogleCard = (card: NativeChatBlockBotCard): card is GoogleCard =>
+  card.kind === 'googleSetup' ||
+  (card.kind === 'connectorOffer' && card.value.source === 'google' && !card.value.signIn)
 
 export const NEEDS_YOU_TEXT = "This bot needs something the simple window can't show yet."
 
@@ -288,6 +298,14 @@ export function simplifyChat(
           } else if (card.kind === 'importDone') {
             const text = botImportDoneText(onOneLine(card.value))
             items.push({ kind: 'import-done', id: `${m.id}:${index}:done:${n}`, text })
+          } else if (isGoogleCard(card)) {
+            items.push({
+              kind: 'connect-google',
+              id: `${m.id}:${index}:google:${n}`,
+              messageId: m.id,
+              card,
+              line: b.text
+            })
           } else if (card.kind === 'createOffer') {
             const turn = state.offerTurn?.(m.id, card.value.proposal.name) ?? null
             items.push({
@@ -305,7 +323,7 @@ export function simplifyChat(
             break
           }
         }
-        if (cards.some((c) => !DRAWN.has(c.kind))) {
+        if (cards.some((c) => !DRAWN.has(c.kind) && !isGoogleCard(c))) {
           items.push({ kind: 'needs-you', id: `${m.id}:${index}`, text: NEEDS_YOU_TEXT })
         }
       })

@@ -121,3 +121,7 @@ export {
 } from '../../../shared/bots/bot-import-cards'
 export { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 export { isQuietBotResult, stripQuietBotMarker } from '../../../shared/bot-quiet-result'
+export { NativeChatBotBlockCardSurface } from '@/components/native-chat/NativeChatBotCardSurface'
+export { useGoogleSetupRun } from '@/components/bots/google/setup-cards/google-setup-run-store'
+export { NativeChatViewTabContext } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
+export { isNewestGoogleSetupCard } from '../../../shared/google/google-setup-card'
