@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Bot } from './orca'
+import { botRefKey, type Bot } from './orca'
+import { setAskFirst } from './simple-prefs'
+import { updateSimplePrefs } from './simple-prefs-store'
 import { useSimpleChat } from './use-simple-chat'
 
 const COMMAND = "orca bot create --offer --name 'Gig Bot' --purpose 'Gigs'"
@@ -463,4 +465,64 @@ it('never answers a card already shown to Chi because the look took too long', a
   } finally {
     vi.useRealTimers()
   }
+})
+
+/** Commands waiting for an OK for Claude's ordinary reason. */
+function plainly(commands: string[], extra: object = {}): void {
+  chatWithCommands('agent', commands, extra)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; chatWithCommands has just put these there.
+  const prompts = world.chat.prompts as { body: object }[]
+  const decisionReason = 'This command requires approval'
+  world.chat.prompts = prompts.map((p) => ({ ...p, body: { ...p.body, decisionReason } }))
+}
+
+it('answers an exact command Chi allowed for good, and only for that bot', () => {
+  world.home.at = { folderPath: HOME }
+  localStorage.clear()
+  const command = 'orca skills get orca-cli'
+  plainly([command])
+  const first = renderHook(() => useSimpleChat(bot, 'a1'))
+  const shown = first.result.current.cards[0]
+  expect(shown?.always?.command).toBe(command)
+  if (shown) {
+    act(() => first.result.current.allowAlways(shown.prompt))
+  }
+  // Once: the new rule doesn't answer the same card again.
+  expect(world.respond).toHaveBeenCalledTimes(1)
+  first.unmount()
+  plainly([command, 'orca skills get orca-cli --full'])
+  const again = renderHook(() => useSimpleChat(bot, 'a2'))
+  expect(world.respond).toHaveBeenCalledTimes(2)
+  expect(again.result.current.cards).toHaveLength(1)
+  again.unmount()
+  plainly([command])
+  const other: Bot = { ...bot, id: 'other' }
+  expect(renderHook(() => useSimpleChat(other, 'a3')).result.current.cards).toHaveLength(1)
+  plainly([command], HELPER)
+  const helper = renderHook(() => useSimpleChat(bot, 'a4')).result.current.cards
+  expect(helper.map((c) => c.always)).toEqual([null])
+  expect(world.respond).toHaveBeenCalledTimes(2)
+})
+
+it('shows a card again for ordinary work Chi put under “Ask first”', () => {
+  localStorage.clear()
+  act(() => updateSimplePrefs((p) => setAskFirst(p, botRefKey(bot), 'lists', true)))
+  chatWithCommands('host', ['orca bot list'])
+  expect(renderHook(() => useSimpleChat(bot, 'a5')).result.current.cards).toHaveLength(1)
+  expect(world.respond).not.toHaveBeenCalled()
+})
+
+it('leaves a file save to Chi when he ticks “Ask first” while the window is still looking', async () => {
+  localStorage.clear()
+  act(() => updateSimplePrefs((p) => setAskFirst(p, botRefKey(bot), 'lists', false)))
+  let found: (entries: (typeof SOUL)[]) => void = () => undefined
+  world.home.at = { folderPath: HOME }
+  world.list.mockImplementation(() => new Promise((resolve) => (found = resolve)))
+  chatWithNotesWrite()
+  const { result } = renderHook(() => useSimpleChat(bot, 'a6'))
+  act(() => updateSimplePrefs((p) => setAskFirst(p, botRefKey(bot), 'files', true)))
+  await act(async () => found([SOUL]))
+  expect(world.respond).not.toHaveBeenCalled()
+  expect(result.current.cards).toHaveLength(1)
+  act(() => updateSimplePrefs((p) => setAskFirst(p, botRefKey(bot), 'files', false)))
 })

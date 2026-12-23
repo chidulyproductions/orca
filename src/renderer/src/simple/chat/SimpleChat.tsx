@@ -306,7 +306,7 @@ function SimpleChatSession({
                 </div>
               </div>
             )}
-            {chat.cards.map(({ card, prompt }) => (
+            {chat.cards.map(({ card, prompt, always }) => (
               <div key={card.id} className="rounded-2xl border bg-card p-4" data-simple-ok-card>
                 <div className="break-words text-[15px] font-medium">{card.text}</div>
                 {card.warning && (
@@ -349,7 +349,23 @@ function SimpleChatSession({
                       {b.label}
                     </button>
                   ))}
+                  {always !== null && (
+                    <button
+                      type="button"
+                      disabled={chat.holds(prompt)}
+                      onClick={() => chat.allowAlways(prompt)}
+                      className="rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-50"
+                    >
+                      Always allow
+                    </button>
+                  )}
                 </div>
+                {always !== null && (
+                  <div className="mt-2 break-all text-xs text-muted-foreground">
+                    Always allow is for {bot.name} only, and only for exactly:{' '}
+                    <code>{always.command}</code>
+                  </div>
+                )}
               </div>
             ))}
             {routineCardsShown.map((card) => (

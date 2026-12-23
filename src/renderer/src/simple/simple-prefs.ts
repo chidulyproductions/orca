@@ -1,3 +1,24 @@
+/** The kinds of ordinary work a bot does without a card (design §4), as Chi can take them back. */
+export const ASK_KINDS = [
+  'files',
+  'folders',
+  'todos',
+  'notes',
+  'routines',
+  'mail',
+  'bots',
+  'lists'
+] as const
+export type AskKind = (typeof ASK_KINDS)[number]
+
+/** Chi's two lists for one bot. "Ask first" beats "Never ask" (docs/designs/always-allow.md). */
+export type BotRules = {
+  ask: AskKind[]
+  /** Exact commands, letter for letter. */
+  never: string[]
+}
+const NO_RULES: BotRules = { ask: [], never: [] }
+
 export type SimplePrefs = {
   version: 1
   pinned: string[]
@@ -8,6 +29,8 @@ export type SimplePrefs = {
   /** Bots whose existing routines were marked seen the first time the window read them. */
   routineBaselines: string[]
   profileName: string | null
+  /** By bot (`botRefKey`). */
+  botRules: Record<string, BotRules>
 }
 
 export const PREFS_KEY = 'simple-shell:prefs:v1'
@@ -18,7 +41,8 @@ export const DEFAULT_PREFS: SimplePrefs = {
   advanced: false,
   seenRoutines: [],
   routineBaselines: [],
-  profileName: null
+  profileName: null,
+  botRules: {}
 }
 
 const strings = (v: unknown): string[] =>
@@ -28,6 +52,24 @@ const nameOrNull = (v: unknown): string | null =>
   typeof v === 'string' && v.trim() ? v.trim() : null
 
 const field = (v: object, key: string): unknown => (key in v ? Reflect.get(v, key) : undefined)
+
+function parseBotRules(v: unknown): Record<string, BotRules> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) {
+    return {}
+  }
+  return Object.fromEntries(
+    Object.entries(v).flatMap(([key, rules]: [string, unknown]) => {
+      if (typeof rules !== 'object' || rules === null) {
+        return []
+      }
+      const saved = field(rules, 'ask')
+      const asked = strings(saved)
+      // A list that can't be read asks for everything: damage may only add cards.
+      const ask = ASK_KINDS.filter((kind) => !Array.isArray(saved) || asked.includes(kind))
+      return [[key, { ask, never: strings(field(rules, 'never')) }]]
+    })
+  )
+}
 
 export function parseSimplePrefs(raw: string | null): SimplePrefs {
   if (!raw) {
@@ -47,7 +89,8 @@ export function parseSimplePrefs(raw: string | null): SimplePrefs {
       advanced: field(v, 'advanced') === true,
       seenRoutines: strings(field(v, 'seenRoutines')),
       routineBaselines: strings(field(v, 'routineBaselines')),
-      profileName: nameOrNull(field(v, 'profileName'))
+      profileName: nameOrNull(field(v, 'profileName')),
+      botRules: parseBotRules(field(v, 'botRules'))
     }
   } catch {
     return DEFAULT_PREFS
@@ -70,6 +113,27 @@ export function toggleHidden(p: SimplePrefs, key: string): SimplePrefs {
 
 export function toggleAdvanced(p: SimplePrefs): SimplePrefs {
   return { ...p, advanced: !p.advanced }
+}
+
+export const rulesFor = (p: Pick<SimplePrefs, 'botRules'>, key: string): BotRules =>
+  Object.hasOwn(p.botRules, key) ? (p.botRules[key] ?? NO_RULES) : NO_RULES
+
+const withRules = (p: SimplePrefs, key: string, rules: Partial<BotRules>): SimplePrefs => ({
+  ...p,
+  botRules: { ...p.botRules, [key]: { ...rulesFor(p, key), ...rules } }
+})
+
+export function setAskFirst(p: SimplePrefs, key: string, kind: AskKind, ask: boolean): SimplePrefs {
+  const kept = rulesFor(p, key).ask.filter((other) => other !== kind)
+  return withRules(p, key, { ask: ask ? [...kept, kind] : kept })
+}
+
+export function allowAlways(p: SimplePrefs, key: string, command: string): SimplePrefs {
+  return withRules(p, key, { never: [...without(rulesFor(p, key).never, command), command] })
+}
+
+export function forgetAlways(p: SimplePrefs, key: string, command: string): SimplePrefs {
+  return withRules(p, key, { never: without(rulesFor(p, key).never, command) })
 }
 
 /** Apply an update to what is saved right now, not to a copy this window loaded earlier,

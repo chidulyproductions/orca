@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  botRefKey,
   agentJournalItemSubagentId,
   agentSessionLatestFailureLine,
   botTarget,
@@ -14,12 +15,14 @@ import {
 } from './orca'
 import { currentBrain } from './brains'
 import {
+  linkedText,
   lookFirst,
   mayAnswerRequest,
   noteRequestAnswered,
   onceFor,
   staysChis
 } from './chat/before-answering'
+import { alwaysFor, asksFirst, byChisRules, type AlwaysAllow } from './chat/bot-rules'
 import { freeLimitHit } from './chat/free-limit'
 import { isThisBot, mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
 import { noPressAnswer } from './chat/no-press'
@@ -29,15 +32,11 @@ import { approvalTurnWords, offerTurnReader, type ThisWindow } from './chat/turn
 import { whileWorking, type WhileWorking } from './chat/while-working'
 import { arrivedMessages } from './chat/arrived-messages'
 import { reportSimpleError } from './report-error'
+import { allowAlways, rulesFor } from './simple-prefs'
+import { readSimplePrefs, updateSimplePrefs, useSimplePrefsState } from './simple-prefs-store'
 import { useChatSummary } from './use-chat-summary'
 import { useMyDeviceId, useServerName } from './use-computers'
 import type { Unsent } from './chat/drafts'
-
-const LINKED_TEXT = 'Wants to write through a link that may lead outside its own folder'
-const LINKED_SEARCH_TEXT =
-  'Wants to search its notes through a link that may lead outside its folder'
-
-const LINKED_FOLDER_TEXT = 'Wants to make a folder where something may lead outside its own folder'
 
 // A card the window answered itself that is still there after this long is shown to Chi after all.
 const UNANSWERED_AFTER_MS = 20_000
@@ -57,12 +56,19 @@ export function useSimpleChat(
    *  other", a list under "Looking without asking", a suggested bot under "Making a bot", its own
    *  files, to-dos and routines under "Ordinary work without asking") is answered here and never
    *  listed, unless that answer didn't go. */
-  cards: { card: OkCard; prompt: StructuredPromptItem }[]
+  cards: {
+    card: OkCard
+    prompt: StructuredPromptItem
+    /** Set when this card's exact command may be allowed for good. */
+    always: AlwaysAllow | null
+  }[]
   /** False when Orca wouldn't take the message. `onUnsent` is called later, up to 30 s on, when one
    *  it took didn't arrive or may not have: the words are the caller's to keep, since Orca would
    *  otherwise put them in the Advanced window's own box, where Chi can't see them. */
   send: (text: string, onUnsent: (why: Unsent) => void) => boolean
   answer: (prompt: StructuredPromptItem, optionId: string) => void
+  /** Allows a card's exact command now, and for this bot from now on. */
+  allowAlways: (prompt: StructuredPromptItem) => void
   /** True while this card's answer is on its way; its buttons stay disabled. */
   holds: (prompt: StructuredPromptItem) => boolean
   /** Set when a free brain is out of today's messages; the chat offers to finish on Claude. */
@@ -122,6 +128,8 @@ export function useSimpleChat(
       bot.hostId === LOCAL_EXECUTION_HOST_ID ? { on: 'this-mac' } : { on: 'server', myDeviceId },
     [bot.hostId, myDeviceId]
   )
+  const rulesKey = botRefKey(bot)
+  const rules = rulesFor(useSimplePrefsState(), rulesKey)
   const cards = useMemo(() => {
     const tools: RunningTool[] = journal.flatMap((item) =>
       item.body.kind === 'tool-call' &&
@@ -161,7 +169,9 @@ export function useSimpleChat(
       const once = onceFor(card, prompt)
       const used = once !== null && !mayAnswerRequest(sessionId, once, key)
       const goes = flowsWith !== null && !used && !staysChis(card, own, words, journal)
-      return { card, prompt, key, once, flowsWith: goes ? flowsWith : null }
+      const always = alwaysFor(prompt, card, home)
+      const answer = byChisRules(card, rules, goes ? flowsWith : null, caughtUp ? always : null)
+      return { card, prompt, key, once, flowsWith: answer, always }
     })
   }, [
     chat.prompts,
@@ -176,7 +186,8 @@ export function useSimpleChat(
     here,
     serverName,
     botHome,
-    notesHome
+    notesHome,
+    rules
   ])
   // What needs no press is answered once, here. One that didn't go (refused, failed, or still
   // waiting after a while) comes back as an ordinary card, so nothing is ever stuck behind a card
@@ -219,6 +230,11 @@ export function useSimpleChat(
         if (given.current.has(key)) {
           return
         }
+        // Read this moment: he may have ticked it while the window was looking at the disk.
+        if (asksFirst(card, rulesFor(readSimplePrefs(), rulesKey))) {
+          failed()
+          return
+        }
         void Promise.resolve(respond(prompt, { kind: 'option', optionId: flowsWith }))
           .then((result) => {
             if (result === null) {
@@ -252,20 +268,15 @@ export function useSimpleChat(
         clearTimeout(timer)
       }
     }
-  }, [cards, respond, sessionId, ownHome, bot])
+  }, [cards, respond, sessionId, ownHome, bot, rulesKey])
   const shown = useMemo(
     () =>
       cards
         .filter((c) => c.flowsWith === null || notSent.has(c.key))
         // Said plainly: "its own file" would be untrue of a file that is somewhere else.
-        .map((c) => {
-          const text = c.card.search
-            ? LINKED_SEARCH_TEXT
-            : c.card.ownFolders
-              ? LINKED_FOLDER_TEXT
-              : LINKED_TEXT
-          return linked.has(c.key) ? { ...c, card: { ...c.card, text } } : c
-        }),
+        .map((c) =>
+          linked.has(c.key) ? { ...c, card: { ...c.card, text: linkedText(c.card) } } : c
+        ),
     [cards, notSent, linked]
   )
   const waitingForOk = shown.length > 0
@@ -282,6 +293,21 @@ export function useSimpleChat(
       }),
     [messages, chat.isWorking, stuck, failureText, waitingForOk, drawn, submissions, here]
   )
+  const answer = (prompt: StructuredPromptItem, optionId: string): void => {
+    // His own press uses up the one that goes without: a second in the same go asks as well.
+    const pressed = cards.find((c) => c.prompt === prompt)
+    if (pressed && pressed.once !== null) {
+      noteRequestAnswered(sessionId, pressed.once, pressed.key)
+    }
+    void Promise.resolve(hold.respond(prompt, { kind: 'option', optionId }))
+      .then((result) => {
+        // null: Orca refused the answer (its admit()), and the hold has already been released.
+        if (result === null) {
+          reportSimpleError('send your answer')(new Error('answer refused'))
+        }
+      })
+      .catch(reportSimpleError('send your answer'))
+  }
   return {
     items,
     agent,
@@ -301,20 +327,17 @@ export function useSimpleChat(
     holds: hold.holds,
     limit: hit && brain ? { brainLabel: brain.label } : null,
     lastTurnByChi,
-    answer: (prompt, optionId) => {
-      // His own press uses up the one that goes without: a second in the same go asks as well.
-      const pressed = cards.find((c) => c.prompt === prompt)
-      if (pressed && pressed.once !== null) {
-        noteRequestAnswered(sessionId, pressed.once, pressed.key)
+    answer,
+    allowAlways: (prompt) => {
+      const card = cards.find((c) => c.prompt === prompt)
+      const allow = card?.always
+      if (!card || !allow) {
+        return
       }
-      void Promise.resolve(hold.respond(prompt, { kind: 'option', optionId }))
-        .then((result) => {
-          // null: Orca refused the answer (its admit()), and the hold has already been released.
-          if (result === null) {
-            reportSimpleError('send your answer')(new Error('answer refused'))
-          }
-        })
-        .catch(reportSimpleError('send your answer'))
+      // Counted as answered before the rule is saved, or the rule would answer this card again.
+      tried.current.set(card.key, Date.now())
+      answer(prompt, allow.optionId)
+      updateSimplePrefs((p) => allowAlways(p, rulesKey, allow.command))
     }
   }
 }

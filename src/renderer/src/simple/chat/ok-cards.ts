@@ -260,6 +260,13 @@ const PLAIN_ASK_REASONS: ReadonlySet<string> = new Set([
 const askedForAPlainReason = (body: Approval): boolean =>
   body.decisionReason === undefined || PLAIN_ASK_REASONS.has(body.decisionReason)
 
+/** Claude's ordinary asking about a command, said in so many words. An ask with no reason at all
+ *  can come from a hook or an ask rule that gave none, so Chi may not allow it for good. */
+export const isOrdinaryAsk = (body: Approval): boolean =>
+  mayAnswerFor(body) &&
+  body.decisionReason !== undefined &&
+  (askedForAPlainReason(body) || body.decisionReason.startsWith('Contains shell syntax ('))
+
 // Claude's one reason for asking about the notes search Orca teaches (seen live, 2026-12-23).
 const askedForFindExec = (body: Approval): boolean =>
   body.blockedPath === undefined &&

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PREFS,
+  allowAlways,
   applyPrefsUpdate,
+  forgetAlways,
   parseSimplePrefs,
+  rulesFor,
+  setAskFirst,
   toggleAdvanced,
   toggleHidden,
   togglePinned
@@ -24,7 +28,8 @@ describe('parseSimplePrefs', () => {
       advanced: true,
       seenRoutines: [],
       routineBaselines: [],
-      profileName: null
+      profileName: null,
+      botRules: {}
     })
   })
 
@@ -90,5 +95,30 @@ describe('applyPrefsUpdate', () => {
   it('starts from the defaults when nothing is saved or the saved value is corrupt', () => {
     expect(applyPrefsUpdate(null, toggleAdvanced).advanced).toBe(true)
     expect(applyPrefsUpdate('{nope', (p) => togglePinned(p, 'a')).pinned).toEqual(['a'])
+  })
+})
+
+describe('the two rule lists of a bot', () => {
+  it('keeps each bot’s own, and takes things off again', () => {
+    let p = allowAlways(DEFAULT_PREFS, 'a', 'ls')
+    p = allowAlways(allowAlways(p, 'a', 'pwd'), 'a', 'ls')
+    p = setAskFirst(setAskFirst(p, 'a', 'files', true), 'a', 'files', true)
+    expect(rulesFor(p, 'a')).toEqual({ ask: ['files'], never: ['pwd', 'ls'] })
+    expect(rulesFor(p, 'b')).toEqual({ ask: [], never: [] })
+    expect(parseSimplePrefs(JSON.stringify(p))).toEqual(p)
+    p = setAskFirst(forgetAlways(p, 'a', 'pwd'), 'a', 'files', false)
+    expect(rulesFor(p, 'a')).toEqual({ ask: [], never: ['ls'] })
+  })
+
+  it('reads damaged rules as more asking, never less', () => {
+    const read = (botRules: unknown) =>
+      parseSimplePrefs(JSON.stringify({ version: 1, botRules })).botRules
+    expect(read(null)).toEqual({})
+    expect(read(['ls'])).toEqual({})
+    expect(read({ a: 'ls', b: { ask: ['files', 'x', 3], never: 'ls' } })).toEqual({
+      b: { ask: ['files'], never: [] }
+    })
+    expect(read({ a: { never: ['pwd'] } }).a?.ask).toHaveLength(8)
+    expect(rulesFor(DEFAULT_PREFS, 'constructor')).toEqual({ ask: [], never: [] })
   })
 })

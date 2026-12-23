@@ -23,6 +23,7 @@ import {
   type Bot
 } from './orca'
 import { BotIcon } from './BotIcon'
+import { BotRulesSection } from './BotRulesSection'
 import { BRAINS, brainChoice, currentBrain, type Brain } from './brains'
 import { OpenCodeAskBlocked } from './ensure-opencode-asks'
 import { RAINBOW } from './rainbow'
@@ -146,6 +147,7 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
       }}
     >
       <DialogContent
+        scrollable
         className="max-w-[420px]"
         onOpenAutoFocus={(event) => {
           // Opened from the header, nothing is focused: the first key Chi types must not replace
@@ -304,6 +306,7 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
           <option value="__add__">Add a folder…</option>
         </select>
         <BotHostedAddProjectDialog field={field} />
+        <BotRulesSection bot={bot} />
       </DialogContent>
     </Dialog>
   )

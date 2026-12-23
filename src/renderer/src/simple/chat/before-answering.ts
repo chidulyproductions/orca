@@ -99,3 +99,13 @@ export function lookFirst(
   }
   return null
 }
+
+/** What a card says once the look found a link, or couldn't rule one out. */
+export function linkedText(card: OkCard): string {
+  if (card.search) {
+    return 'Wants to search its notes through a link that may lead outside its folder'
+  }
+  return card.ownFolders
+    ? 'Wants to make a folder where something may lead outside its own folder'
+    : 'Wants to write through a link that may lead outside its own folder'
+}

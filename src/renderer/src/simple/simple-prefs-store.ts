@@ -32,6 +32,9 @@ export function updateSimplePrefs(fn: (p: SimplePrefs) => SimplePrefs): void {
   publish(next)
 }
 
+/** The settings as they are this moment, for code that runs after a wait. */
+export const readSimplePrefs = (): SimplePrefs => prefs
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
