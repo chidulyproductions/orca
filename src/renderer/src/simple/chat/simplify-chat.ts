@@ -16,12 +16,14 @@ import {
 import { botMailText } from './bot-mail-text'
 import { readHandover } from './finish-on-claude'
 import { notesLines } from './notes-lines'
+import { startsAfresh } from './time-marks'
 import type { OfferTurn } from './turn-by-chi'
 
 export type SimpleChatItem =
   /** `unsent`: the bot's computer took it, then refused it, so the bot never had it. */
   | { kind: 'from-me'; id: string; text: string; unsent?: true }
-  | { kind: 'from-bot'; id: string; text: string }
+  /** `until`: when its last words were said, once several messages are joined in it. */
+  | { kind: 'from-bot'; id: string; text: string; until?: number }
   /** A bot's offer to make a new bot. `askedByChi`: it came out of a turn Chi's own message started.
    *  `firstInTurn`: the first offer of that turn (at most one bot is made per turn of his).
    *  `messageId`: the message it came in, which Orca keys the card's answer by. */
@@ -209,11 +211,25 @@ export function simplifyChat(
     waitingForOk: boolean
     /** Without it every offer asks. */
     offerTurn?: OfferTurnReader
+    /** When Chi last looked at this chat. */
+    leftAt?: number | null
   },
   cardsOf: CardReader = nativeChatBotCardsOf,
   mailText: MailReader = botMailText
 ): SimpleChatItem[] {
   const hasCard = (b: NativeChatBotCardBlock): boolean => cardsOf(b).length > 0
+  // When the bot last spoke: what it says next joins that bubble unless a time or "New" belongs
+  // between the two.
+  let spokeAt: number | null = null
+  const apart = (at: number | null): boolean => {
+    const before = spokeAt
+    const { leftAt } = state
+    return (
+      before !== null &&
+      at !== null &&
+      (startsAfresh(before, at) || (leftAt != null && before <= leftAt && at > leftAt))
+    )
+  }
   const items: SimpleChatItem[] = []
   // Turns that already led to an offer, proven or not: only a turn's first can need no press.
   const offeredIn = new Set<string>()
@@ -254,11 +270,15 @@ export function simplifyChat(
       const t = spoken(words(m, hasCard))
       const last = items.at(-1)
       if (t && m.role === 'assistant') {
-        if (last?.kind === 'from-bot') {
+        if (last?.kind === 'from-bot' && !apart(m.timestamp)) {
           last.text = `${last.text}\n\n${t}`
+          if (m.timestamp !== null) {
+            last.until = m.timestamp
+          }
         } else {
           items.push({ kind: 'from-bot', id: m.id, text: t })
         }
+        spokeAt = m.timestamp
       }
       // A card the simple window can't draw must not vanish: say so, and Chi opens Advanced.
       let madeBot = false

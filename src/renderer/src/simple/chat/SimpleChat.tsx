@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   NativeChatBotKickoffContext,
   botRefKey,
-  cn,
   openBotChat,
   type Bot,
   type NativeChatBotKickoffView
@@ -19,13 +18,16 @@ import { useBotSessionId } from '../use-bot-session-id'
 import { useSimpleChat } from '../use-simple-chat'
 import { AskRulesLine } from './AskRulesLine'
 import { ChatItem } from './ChatItem'
+import { ChatMark } from './ChatMark'
 import { Composer } from './Composer'
 import { WaitingMessages } from './WaitingMessages'
+import { useLastLooked } from './last-looked'
+import { chatMarks } from './time-marks'
 import { giveBack, setDraft, type Unsent } from './drafts'
 import { handoverMessage, takeHandover } from './finish-on-claude'
 import { offerRecap, pendingHandover } from './switch-recap'
 import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
-import { OpenAdvancedButton } from './OpenAdvancedButton'
+import { OkCardView } from './OkCardView'
 import { RoutineCard } from './RoutineCard'
 import { routineCardId, type RoutineCardData } from './routine-cards'
 import { newestOf, useStickToBottom } from './stick-to-bottom'
@@ -96,7 +98,9 @@ function SimpleChatSession({
   sessionId: string
   onSelectBot: (key: string) => void
 }): React.JSX.Element {
-  const chat = useSimpleChat(bot, sessionId)
+  const botKey = botRefKey(bot)
+  const leftAt = useLastLooked(botKey)
+  const chat = useSimpleChat(bot, sessionId, leftAt)
   // The rows already there when the history first loaded, recorded once (set during render, as
   // React allows, so no ref is read or written). An offer among them is old: it never makes a bot
   // by surprise. An offer counts as arrived only with all three checks in arrivedWhileOpen, so
@@ -116,9 +120,10 @@ function SimpleChatSession({
       ),
     [chat.items, loadedIds]
   )
-  // Orca's offer answers (No thanks) read this chat's session and send through this context, as
-  // NativeChatBotHomeScope gives it in Advanced.
-  const botKey = botRefKey(bot)
+  const marks = useMemo(
+    () => chatMarks(chat.items, chat.messages, { from: leftAt, to: openedAt }),
+    [chat.items, chat.messages, leftAt, openedAt]
+  )
   const offline = useOffline(bot)
   const asks = useAskRules(bot, chat.agent, offline === null)
   const asksFirst = asks.state === 'ready'
@@ -130,6 +135,8 @@ function SimpleChatSession({
     (text: string) => asksFirst && chatSend(text, (why) => giveBack(botKey, text, why)),
     [asksFirst, chatSend, botKey]
   )
+  // Orca's offer answers (No thanks) read this chat's session and send through this context, as
+  // NativeChatBotHomeScope gives it in Advanced.
   const kickoff = useMemo<NativeChatBotKickoffView>(
     () => ({
       live: false,
@@ -198,7 +205,6 @@ function SimpleChatSession({
     () => offerRecap(botKey, () => ({ sessionId, items, lastTurnByChi })),
     [botKey, sessionId, items, lastTurnByChi]
   )
-  const [shown, setShown] = useState<string | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const { cards: routineCardsShown, routines } = useRoutineCards(bot)
   const seen = (id: string): void =>
@@ -251,29 +257,38 @@ function SimpleChatSession({
               // The limit card takes the place of the "got stuck" line.
               .filter((item) => !(showLimit && item.kind === 'stuck'))
               .map((item) => (
-                <ChatItem
-                  key={'id' in item ? item.id : item.kind}
-                  item={item}
-                  bot={bot}
-                  color={color}
-                  caughtUp={chat.caughtUp}
-                  maySend={maySend}
-                  sessionId={sessionId}
-                  arrived={
-                    item.kind === 'make-bot' &&
-                    arrivedWhileOpen({
-                      rowArrived: arrived.has(item.id),
-                      offeredAt: item.offer.offeredAt,
-                      openedAt,
-                      sentHere
-                    })
-                  }
-                  onSelectBot={onSelectBot}
-                />
+                <Fragment key={'id' in item ? item.id : item.kind}>
+                  {'id' in item && (
+                    <ChatMark
+                      at={marks.times.get(item.id)}
+                      now={Math.max(openedAt, marks.newest)}
+                      isNew={marks.newFrom === item.id}
+                    />
+                  )}
+                  <ChatItem
+                    item={item}
+                    bot={bot}
+                    color={color}
+                    caughtUp={chat.caughtUp}
+                    maySend={maySend}
+                    sessionId={sessionId}
+                    arrived={
+                      item.kind === 'make-bot' &&
+                      arrivedWhileOpen({
+                        rowArrived: arrived.has(item.id),
+                        offeredAt: item.offer.offeredAt,
+                        openedAt,
+                        sentHere
+                      })
+                    }
+                    onSelectBot={onSelectBot}
+                  />
+                </Fragment>
               ))}
             <WaitingMessages
               waiting={chat.waiting}
               botName={bot.name}
+              color={color}
               sendNow={maySend && chat.cards.length === 0 ? chat.sendNow : null}
               sendingStops={chat.sendingStops}
               remove={chat.remove}
@@ -307,66 +322,15 @@ function SimpleChatSession({
               </div>
             )}
             {chat.cards.map(({ card, prompt, always }) => (
-              <div key={card.id} className="rounded-2xl border bg-card p-4" data-simple-ok-card>
-                <div className="break-words text-[15px] font-medium">{card.text}</div>
-                {card.warning && (
-                  <div className="mt-1 break-words text-sm text-destructive" data-simple-ok-warning>
-                    {card.warning}
-                  </div>
-                )}
-                {card.summary && (
-                  <div className="mt-2 whitespace-pre-wrap border-l-2 pl-3 text-[15px]">
-                    {card.summary}
-                  </div>
-                )}
-                {card.detail && (
-                  <button
-                    type="button"
-                    className="mt-1 text-xs text-muted-foreground hover:underline"
-                    onClick={() => setShown(shown === card.id ? null : card.id)}
-                  >
-                    {shown === card.id ? 'Hide details' : 'Show details'}
-                  </button>
-                )}
-                {card.detail && shown === card.id && (
-                  <pre className="mt-2 whitespace-pre-wrap break-all rounded-lg bg-muted p-2 text-xs">
-                    {card.detail}
-                  </pre>
-                )}
-                <div className="mt-3 flex gap-2">
-                  {card.openAdvanced && <OpenAdvancedButton />}
-                  {card.buttons.map((b) => (
-                    <button
-                      key={b.optionId}
-                      type="button"
-                      disabled={chat.holds(prompt)}
-                      onClick={() => chat.answer(prompt, b.optionId)}
-                      className={cn(
-                        'rounded-full px-4 py-1.5 text-sm font-medium disabled:opacity-50',
-                        b.primary ? 'bg-primary text-primary-foreground' : 'border hover:bg-accent'
-                      )}
-                    >
-                      {b.label}
-                    </button>
-                  ))}
-                  {always !== null && (
-                    <button
-                      type="button"
-                      disabled={chat.holds(prompt)}
-                      onClick={() => chat.allowAlways(prompt)}
-                      className="rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-50"
-                    >
-                      Always allow
-                    </button>
-                  )}
-                </div>
-                {always !== null && (
-                  <div className="mt-2 break-all text-xs text-muted-foreground">
-                    Always allow is for {bot.name} only, and only for exactly:{' '}
-                    <code>{always.command}</code>
-                  </div>
-                )}
-              </div>
+              <OkCardView
+                key={card.id}
+                card={card}
+                always={always}
+                botName={bot.name}
+                held={chat.holds(prompt)}
+                onAnswer={(optionId) => chat.answer(prompt, optionId)}
+                onAlways={() => chat.allowAlways(prompt)}
+              />
             ))}
             {routineCardsShown.map((card) => (
               <RoutineCard

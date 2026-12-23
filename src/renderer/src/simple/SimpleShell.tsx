@@ -23,6 +23,7 @@ import { filterRoster, nextBotName } from './roster-tools'
 import { toggleHidden, togglePinned } from './simple-prefs'
 import { coloursBeingMade } from './chat/make-bot-runs'
 import { startRoutineBaseline } from './use-bot-routines'
+import { useShortcuts } from './shortcuts'
 import { useSaveShownColours } from './use-save-shown-colours'
 import { useComputers } from './use-computers'
 import { useSimpleBots } from './use-simple-bots'
@@ -92,6 +93,19 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
       false
     )
   }
+  useShortcuts((shortcut) => {
+    if (shortcut.does === 'open') {
+      // The list as it is on screen, a search included.
+      const bot = [...visible.pinned, ...visible.main, ...visible.hidden][shortcut.index]
+      if (bot) {
+        select(bot.key)
+      }
+    } else if (shortcut.does === 'new') {
+      onAdd(LOCAL_EXECUTION_HOST_ID)
+    } else {
+      document.querySelector<HTMLInputElement>('[data-simple-search]')?.select()
+    }
+  })
   // Orca's own answer: null until every host has listed, false when listed with no bots.
   const hasBot = useHasBot(true)
   // The catalog's failed flag is mutated in place; a plain read would be cached by the compiler.

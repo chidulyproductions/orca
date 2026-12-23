@@ -8,12 +8,14 @@ const BUTTON = 'text-xs font-medium hover:underline disabled:opacity-50'
 export function WaitingMessages({
   waiting,
   botName,
+  color,
   sendNow,
   sendingStops,
   remove
 }: {
   waiting: readonly WaitingMessage[]
   botName: string
+  color: string
   /** Null while nothing may be sent. */
   sendNow: ((id: string) => void) | null
   sendingStops: boolean
@@ -24,6 +26,7 @@ export function WaitingMessages({
       {waiting.map((w) => (
         <div key={w.id} data-simple-waiting>
           <MyMessage
+            color={color}
             text={w.text}
             note={w.held ? `Not given to ${botName} yet` : `Waiting for ${botName} to finish`}
           />

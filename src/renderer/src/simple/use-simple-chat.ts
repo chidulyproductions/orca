@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  LOCAL_EXECUTION_HOST_ID,
   botRefKey,
   agentJournalItemSubagentId,
   agentSessionLatestFailureLine,
@@ -28,14 +27,15 @@ import { isThisBot, mailFlowsWithoutOk, mailRecipient, receivedBotMail } from '.
 import { noPressAnswer } from './chat/no-press'
 import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
-import { approvalTurnWords, offerTurnReader, type ThisWindow } from './chat/turn-by-chi'
+import { approvalTurnWords, offerTurnReader } from './chat/turn-by-chi'
 import { whileWorking, type WhileWorking } from './chat/while-working'
 import { arrivedMessages } from './chat/arrived-messages'
 import { reportSimpleError } from './report-error'
 import { allowAlways, rulesFor } from './simple-prefs'
 import { readSimplePrefs, updateSimplePrefs, useSimplePrefsState } from './simple-prefs-store'
 import { useChatSummary } from './use-chat-summary'
-import { useMyDeviceId, useServerName } from './use-computers'
+import { useServerName } from './use-computers'
+import { useThisWindow } from './use-this-window'
 import type { Unsent } from './chat/drafts'
 
 // A card the window answered itself that is still there after this long is shown to Chi after all.
@@ -43,9 +43,13 @@ const UNANSWERED_AFTER_MS = 20_000
 
 export function useSimpleChat(
   bot: Bot,
-  sessionId: string
+  sessionId: string,
+  /** When Chi last looked at this chat, for the "New" line; the background has no use for it. */
+  leftAt: number | null = null
 ): WhileWorking & {
   items: SimpleChatItem[]
+  /** Orca's own rows behind `items`, for when each was said. */
+  messages: readonly { id: string; timestamp: number | null }[]
   /** What this chat itself runs on (a bot just switched may be on another); null until known. */
   agent: string | null
   /** The history's first read has come back (Orca's own 'ready'); before then `items` is empty. */
@@ -109,7 +113,6 @@ export function useSimpleChat(
   )
   const lastTurnByChi = useMemo(() => lastTurnStartedByChi(messages), [messages])
   const bots = useBots()
-  const myDeviceId = useMyDeviceId(bot)
   const serverName = useServerName(bot)
   // Only a bot on Claude saves its files without a press: a free brain's rules file sits in the
   // same folder and its approvals name no tool.
@@ -123,11 +126,7 @@ export function useSimpleChat(
   // Nothing is answered for Chi from a chat that is still loading or catching up: who opened the
   // turn, and what mail came in, are read from its rows.
   const caughtUp = historyLoaded && chat.readCurrent
-  const here = useMemo<ThisWindow>(
-    () =>
-      bot.hostId === LOCAL_EXECUTION_HOST_ID ? { on: 'this-mac' } : { on: 'server', myDeviceId },
-    [bot.hostId, myDeviceId]
-  )
+  const here = useThisWindow(bot)
   const rulesKey = botRefKey(bot)
   const rules = rulesFor(useSimplePrefsState(), rulesKey)
   const cards = useMemo(() => {
@@ -289,9 +288,10 @@ export function useSimpleChat(
         stuck,
         stuckOn: failureText,
         waitingForOk,
+        leftAt,
         offerTurn: offerTurnReader(drawn, submissions, here)
       }),
-    [messages, chat.isWorking, stuck, failureText, waitingForOk, drawn, submissions, here]
+    [messages, chat.isWorking, stuck, failureText, waitingForOk, leftAt, drawn, submissions, here]
   )
   const answer = (prompt: StructuredPromptItem, optionId: string): void => {
     // His own press uses up the one that goes without: a second in the same go asks as well.
@@ -310,6 +310,7 @@ export function useSimpleChat(
   }
   return {
     items,
+    messages,
     agent,
     ...whileWorking(chat),
     historyLoaded,

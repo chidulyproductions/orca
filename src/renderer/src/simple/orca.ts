@@ -100,8 +100,10 @@ export {
   type NativeChatBotKickoffView
 } from '@/components/native-chat/native-chat-bot-kickoff-view'
 export {
+  deleteAutomationForTarget,
   getAutomationTargetFromHostId,
   listAutomationsForTarget,
+  runAutomationNowForTarget,
   updateAutomationForTarget
 } from '@/components/automations/hosts/automation-host-client'
 export type { Automation } from '../../../shared/automations/automation-definition'
@@ -125,3 +127,6 @@ export { NativeChatBotBlockCardSurface } from '@/components/native-chat/NativeCh
 export { useGoogleSetupRun } from '@/components/bots/google/setup-cards/google-setup-run-store'
 export { NativeChatViewTabContext } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
 export { isNewestGoogleSetupCard } from '../../../shared/google/google-setup-card'
+export { useDeleteBot } from '@/components/bots/use-delete-bot'
+export { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+export { hasAutomationSchedule } from '../../../shared/automation-event-triggers'

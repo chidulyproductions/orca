@@ -15,6 +15,7 @@ it('lets Chi give a waiting message to the bot now, or take it back', () => {
         { id: 'b', text: 'Then stop', held: true, busy: true }
       ]}
       botName="Maker"
+      color="#ef4444"
       sendNow={sendNow}
       sendingStops={false}
       remove={remove}
@@ -36,6 +37,7 @@ it('sends nothing while nothing may be sent, and says when sending stops the wor
       <WaitingMessages
         waiting={[{ id: 'a', text: 'x', held, busy: false }]}
         botName="Maker"
+        color="#ef4444"
         sendNow={sendNow}
         sendingStops
         remove={vi.fn()}

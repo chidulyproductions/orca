@@ -50,6 +50,18 @@ describe('simplifyChat', () => {
     ])
   })
 
+  it('starts a new bubble where a time or “New” belongs between two things a bot said', () => {
+    const noon = new Date(2026, 11, 23, 12).getTime()
+    const said = (minutes: number): NativeChatMessage =>
+      msg('assistant', [text(`at ${minutes}`)], { timestamp: noon + minutes * 60_000 })
+    const read = (leftAt: number | null): (string | null)[] =>
+      simplifyChat([said(0), said(5), said(70)], { ...idle, leftAt }).map((i) =>
+        'text' in i ? i.text : null
+      )
+    expect(read(null)).toEqual(['at 0\n\nat 5', 'at 70'])
+    expect(read(noon + 60_000)).toEqual(['at 0', 'at 5', 'at 70'])
+  })
+
   it('hides slash commands, agent-to-agent mail, connector-relayed asks, special deliveries and failure lines', () => {
     const items = simplifyChat(
       [

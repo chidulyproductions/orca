@@ -12,6 +12,7 @@ import {
   ContextMenuTrigger,
   botRefKey,
   cn,
+  useDeleteBot,
   type Bot,
   type ExecutionHostId
 } from './orca'
@@ -50,22 +51,36 @@ function Preview({ bot }: { bot: Bot }) {
   return line ? <span className="block truncate text-xs text-muted-foreground">{line}</span> : null
 }
 
+/** Orca's own delete: it asks first, and the bot's folder stays on the disk. */
+function DeleteItem({ bot }: { bot: Bot }): React.JSX.Element {
+  const askAndDelete = useDeleteBot(bot)
+  return (
+    <ContextMenuItem variant="destructive" onSelect={() => void askAndDelete()}>
+      Delete…
+    </ContextMenuItem>
+  )
+}
+
 export function SimpleRoster(p: Props): React.JSX.Element {
   const orca = (key: string) => p.bots.find((b) => botRefKey(b) === key)
-  const menu = (b: RosterBot, child: React.ReactNode) => (
-    <ContextMenu key={b.key}>
-      <ContextMenuTrigger asChild>{child}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem onSelect={() => p.onTogglePin(b.key)}>
-          {p.isPinned(b.key) ? 'Unpin' : 'Pin'}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => p.onToggleHide(b.key)}>
-          {p.isHidden(b.key) ? 'Unhide' : 'Hide'}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => p.onRename(b.key)}>Rename</ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
-  )
+  const menu = (b: RosterBot, child: React.ReactNode) => {
+    const ob = orca(b.key)
+    return (
+      <ContextMenu key={b.key}>
+        <ContextMenuTrigger asChild>{child}</ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem onSelect={() => p.onTogglePin(b.key)}>
+            {p.isPinned(b.key) ? 'Unpin' : 'Pin'}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => p.onToggleHide(b.key)}>
+            {p.isHidden(b.key) ? 'Unhide' : 'Hide'}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => p.onRename(b.key)}>Rename</ContextMenuItem>
+          {ob && <DeleteItem bot={ob} />}
+        </ContextMenuContent>
+      </ContextMenu>
+    )
+  }
   const row = (b: RosterBot) => {
     const ob = orca(b.key)
     return menu(
@@ -90,6 +105,7 @@ export function SimpleRoster(p: Props): React.JSX.Element {
     <nav className="bot-sidebar-scrollbar flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 pb-3">
       <div className="sticky top-0 z-10 flex items-center gap-2 bg-sidebar pb-2">
         <input
+          data-simple-search
           value={p.query}
           onChange={(e) => p.onQuery(e.target.value)}
           placeholder="Search"

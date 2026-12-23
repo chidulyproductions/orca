@@ -1,3 +1,4 @@
+import { takenBySimpleWindow } from '@/simple/shortcuts'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
@@ -34,6 +35,9 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
 
   unsubs.push(
     window.api.ui.onOpenNewWorkspace(() => {
+      if (takenBySimpleWindow({ does: 'new' })) {
+        return
+      }
       const store = useAppStore.getState()
       openNewWorkspaceFromShortcut(store)
     })
@@ -82,6 +86,9 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
 
   unsubs.push(
     window.api.ui.onJumpToWorktreeIndex((index) => {
+      if (takenBySimpleWindow({ does: 'open', index })) {
+        return
+      }
       const store = useAppStore.getState()
       // Route Cmd+J digits to palette recents because main already prevented their native input.
       if (store.activeModal === 'worktree-palette') {

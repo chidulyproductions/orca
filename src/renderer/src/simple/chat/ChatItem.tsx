@@ -35,6 +35,7 @@ export function ChatItem({
       return (
         <MyMessage
           text={item.text}
+          color={color}
           note={item.unsent ? `Not sent: ${bot.name} never got this.` : undefined}
         />
       )
