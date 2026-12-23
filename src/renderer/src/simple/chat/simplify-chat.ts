@@ -1,11 +1,13 @@
 import { ASK_FIRST_WHY } from '../../../../shared/simple/ask-first-why'
 import {
   agentJournalItemSubagentId,
+  botImportDoneText,
   botRequestCardText,
   isQuietBotResult,
   nativeChatBotCardsOf,
   stripQuietBotMarker,
   type BotCreateOfferRecord,
+  type BotImportPlan,
   type NativeChatBlockBotCard,
   type NativeChatBotCardBlock,
   type NativeChatMessage
@@ -38,6 +40,10 @@ export type SimpleChatItem =
   | { kind: 'to-other-bot'; id: string; text: string }
   /** What the bot saved to, or dropped from, its notes this turn: already done, so a quiet line. */
   | { kind: 'notes'; id: string; lines: string[] }
+  /** What a bot plans to bring over from another app; `messageId` keys its answer, as above. */
+  | { kind: 'import-plan'; id: string; messageId: string; plan: BotImportPlan }
+  /** What came over in the end: already done, so quiet lines. */
+  | { kind: 'import-done'; id: string; text: string }
   /** A routine's run that couldn't start or didn't finish, with the reason Orca kept. */
   | { kind: 'routine-failed'; id: string; text: string }
   /** An Orca bot card (connector offer, Google setup…) the simple window can't draw. */
@@ -53,7 +59,13 @@ export type SimpleChatItem =
 export const NEEDS_YOU_TEXT = "This bot needs something the simple window can't show yet."
 
 // The Orca cards the simple window draws itself; any other kind says "can't show yet".
-const DRAWN: ReadonlySet<string> = new Set(['createOffer', 'botRequest', 'memoryUpdated'])
+const DRAWN: ReadonlySet<string> = new Set([
+  'createOffer',
+  'botRequest',
+  'memoryUpdated',
+  'importPlan',
+  'importDone'
+])
 
 /** Reads the Orca bot cards a status line carries; injectable so tests need no real payloads. */
 export type CardReader = (block: NativeChatBotCardBlock) => readonly NativeChatBlockBotCard[]
@@ -237,6 +249,12 @@ export function simplifyChat(
               id: `${m.id}:${index}:notes:${n}`,
               lines: notesLines(card.value)
             })
+          } else if (card.kind === 'importPlan') {
+            const id = `${m.id}:${index}:plan:${n}`
+            items.push({ kind: 'import-plan', id, messageId: m.id, plan: card.value })
+          } else if (card.kind === 'importDone') {
+            const text = botImportDoneText(card.value)
+            items.push({ kind: 'import-done', id: `${m.id}:${index}:done:${n}`, text })
           } else if (card.kind === 'createOffer') {
             const turn = state.offerTurn?.(m.id, card.value.proposal.name) ?? null
             items.push({

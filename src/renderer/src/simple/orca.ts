@@ -113,4 +113,9 @@ export {
   botMemoryUpdatedRows,
   type BotMemoryUpdatedNote
 } from '../../../shared/bots/bot-memory-updated-note'
+export {
+  botImportAnswer,
+  botImportDoneText,
+  type BotImportPlan
+} from '../../../shared/bots/bot-import-cards'
 export { isQuietBotResult, stripQuietBotMarker } from '../../../shared/bot-quiet-result'

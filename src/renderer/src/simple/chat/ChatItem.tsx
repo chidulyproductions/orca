@@ -1,5 +1,6 @@
 import { BotItemMarkdown, type Bot } from '../orca'
 import { LiveFace } from '../LiveFace'
+import { ImportPlanCard } from './ImportPlanCard'
 import { MakeBotCard } from './MakeBotCard'
 import { MyMessage } from './MyMessage'
 import { OpenAdvancedButton } from './OpenAdvancedButton'
@@ -13,6 +14,7 @@ export function ChatItem({
   color,
   arrived,
   caughtUp,
+  maySend,
   onSelectBot
 }: {
   item: SimpleChatItem
@@ -20,6 +22,8 @@ export function ChatItem({
   color: string
   arrived: boolean
   caughtUp: boolean
+  /** The bot can be reached, and asks before it acts. */
+  maySend: boolean
   onSelectBot: (key: string) => void
 }): React.JSX.Element {
   switch (item.kind) {
@@ -66,6 +70,16 @@ export function ChatItem({
       return (
         <div className="whitespace-pre-line text-sm text-muted-foreground" data-simple-notes>
           {item.lines.join('\n')}
+        </div>
+      )
+    case 'import-plan':
+      return (
+        <ImportPlanCard plan={item.plan} cardId={item.messageId} caughtUp={caughtUp && maySend} />
+      )
+    case 'import-done':
+      return (
+        <div className="whitespace-pre-line text-sm text-muted-foreground" data-simple-import-done>
+          {item.text}
         </div>
       )
     case 'routine-failed':

@@ -268,6 +268,37 @@ describe('simplifyChat', () => {
       ])
     })
 
+    it('draws an import plan as a card, and what came over as quiet lines', () => {
+      const plan = {
+        botId: 'b1',
+        app: 'Grok Bot',
+        name: 'Sunny',
+        items: [{ group: 'comes' as const, what: 'Who Sunny is', why: 'In its own words' }]
+      }
+      const done = {
+        botId: 'b1',
+        app: 'Grok Bot',
+        name: 'Sunny',
+        created: [{ kind: 'memory' as const, what: '6 facts' }],
+        stayed: ['Weather'],
+        paused: 1
+      }
+      const line = { ...text('Import plan'), botImportPlan: plan }
+      const after = { ...text('Sunny came over'), botImportDone: done }
+      const items = simplifyChat(
+        [msg('system', [line], { id: 'p1' }), msg('system', [after], { id: 'd1' })],
+        idle
+      )
+      expect(items).toEqual([
+        { kind: 'import-plan', id: 'p1:0:plan:0', messageId: 'p1', plan },
+        {
+          kind: 'import-done',
+          id: 'd1:0:done:0',
+          text: 'Sunny came over from Grok Bot.\n- 6 facts\nStayed in Grok Bot: Weather.\nTurn the automations on once the old bot is switched off in Grok Bot.'
+        }
+      ])
+    })
+
     it('keeps any other card on the status line as needs-you', () => {
       const other = text('Connect?')
       const items = simplifyChat([msg('system', [other], { id: 'sys2' })], idle, (b) =>
