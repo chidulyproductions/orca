@@ -1,5 +1,9 @@
 [
   {
+    "filePath": "src/renderer/src/simple/chat/AskRulesLine.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
     "filePath": "src/renderer/src/simple/chat/ChatItem.tsx",
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },

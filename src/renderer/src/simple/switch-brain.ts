@@ -1,6 +1,6 @@
 import { brainUpdate, permissionFor, type Brain } from './brains'
 import { ensureOpenCodeAsks } from './ensure-opencode-asks'
-import { updateBot, type Bot, type BotHome } from './orca'
+import { LOCAL_EXECUTION_HOST_ID, updateBot, type Bot, type BotHome } from './orca'
 
 /** The one way the simple window moves a bot to another brain. OpenCode ignores Orca's 'ask'
  *  mode, so before a bot goes onto an OpenCode brain its ask-first rules are written (or found
@@ -8,8 +8,8 @@ import { updateBot, type Bot, type BotHome } from './orca'
  *  where it is. Every bot it moves asks before acting. The caller opens the new brain's fresh
  *  chat afterwards (updateBot doesn't move chatSessionId). */
 export async function switchBrain(bot: Bot, brain: Brain, home: BotHome | null): Promise<Bot> {
-  if (!brain.pickable) {
-    throw new Error(`${brain.label} can’t run here yet`)
+  if (brain.thisMacOnly && bot.hostId !== LOCAL_EXECUTION_HOST_ID) {
+    throw new Error(`${brain.label} only runs on this Mac`)
   }
   if (brain.agent === 'opencode') {
     if (!home) {

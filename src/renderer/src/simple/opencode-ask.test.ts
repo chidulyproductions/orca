@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OPENCODE_ASK_RULES, openCodeAskPlan } from './opencode-ask'
+import { OPENCODE_ASK_CONTENT, OPENCODE_ASK_RULES, openCodeAskPlan } from './opencode-ask'
 
 type Rule = { action: string; resource: string; effect: string }
 
@@ -43,49 +43,53 @@ describe('OPENCODE_ASK_RULES', () => {
   })
 })
 
-describe('openCodeAskPlan', () => {
-  it('writes the ask rules when the folder has no opencode.json', () => {
-    const plan = openCodeAskPlan(null, false)
-    expect(plan.kind).toBe('write')
-    if (plan.kind === 'write') {
-      expect(JSON.parse(plan.content)).toEqual({
-        $schema: 'https://opencode.ai/config.json',
-        permissions: OPENCODE_ASK_RULES
-      })
-    }
-  })
-
-  it('writes over an empty file', () => {
-    expect(openCodeAskPlan('  \n', false).kind).toBe('write')
-  })
-
-  it('is ready when the file already holds the ask rules', () => {
-    const written = openCodeAskPlan(null, false)
-    const content = written.kind === 'write' ? written.content : ''
-    expect(openCodeAskPlan(content, false)).toEqual({ kind: 'ready' })
-  })
-
-  it('is ready when Chi’s own file ends with the ask rules', () => {
-    const content = JSON.stringify({
-      model: 'x',
-      permissions: [{ action: 'shell', resource: 'ls', effect: 'allow' }, ...OPENCODE_ASK_RULES]
+describe('OPENCODE_ASK_CONTENT', () => {
+  // Another file's rules for one agent beat plain rules (checked on OpenCode 2.5.1, 2026-12-22).
+  it('gives the rules to every agent OpenCode ships with, and starts on one of them', () => {
+    const config: unknown = JSON.parse(OPENCODE_ASK_CONTENT)
+    const own = { permissions: OPENCODE_ASK_RULES }
+    expect(config).toEqual({
+      $schema: 'https://opencode.ai/config.json',
+      default_agent: 'build',
+      permissions: OPENCODE_ASK_RULES,
+      // Without this, one "Always allow" pressed elsewhere beats every rule in new chats too.
+      policies: [{ action: 'experimental.permission.save', resource: '*', effect: 'deny' }],
+      agents: { build: own, plan: own, general: own, explore: own }
     })
-    expect(openCodeAskPlan(content, false)).toEqual({ kind: 'ready' })
+  })
+})
+
+describe('openCodeAskPlan', () => {
+  it('writes the rules when they are missing or empty', () => {
+    expect(openCodeAskPlan(null, [])).toBe('write')
+    expect(openCodeAskPlan('  \n', ['opencode.json'])).toBe('write')
+  })
+
+  it('is ready only when the file is exactly the rules', () => {
+    expect(openCodeAskPlan(OPENCODE_ASK_CONTENT, ['opencode.json', 'plans'])).toBe('ready')
+    const more = { ...JSON.parse(OPENCODE_ASK_CONTENT), agents: { build: { permissions: [] } } }
+    expect(openCodeAskPlan(JSON.stringify(more), ['opencode.json'])).toBe('blocked')
   })
 
   it('never overwrites a file someone else wrote', () => {
-    for (const content of [
-      '{"permission":{"edit":"allow"}}',
-      '{"permissions":[{"action":"*","resource":"*","effect":"allow"}]}',
-      '{ // jsonc\n}',
-      'not json',
-      '[]'
-    ]) {
-      expect(openCodeAskPlan(content, false)).toEqual({ kind: 'blocked' })
+    for (const content of ['{"permission":{"edit":"allow"}}', 'not json', '[]']) {
+      expect(openCodeAskPlan(content, ['opencode.json'])).toBe('blocked')
     }
   })
 
-  it('is blocked when another OpenCode config in the folder would override opencode.json', () => {
-    expect(openCodeAskPlan(null, true)).toEqual({ kind: 'blocked' })
+  it('is blocked beside anything OpenCode reads over the rules', () => {
+    for (const name of [
+      'opencode.jsonc',
+      'agent',
+      'agents',
+      'mode',
+      'modes',
+      'plugins',
+      'tools',
+      'Agents'
+    ]) {
+      expect(openCodeAskPlan(OPENCODE_ASK_CONTENT, ['opencode.json', name])).toBe('blocked')
+      expect(openCodeAskPlan(null, [name])).toBe('blocked')
+    }
   })
 })

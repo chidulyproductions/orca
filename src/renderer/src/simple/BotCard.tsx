@@ -246,6 +246,11 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
               </DialogTitle>
               <DialogDescription>
                 This starts a fresh chat and brings the last few messages along.
+                {confirming?.warning && (
+                  <span className="mt-2 block text-foreground" data-simple-brain-warning>
+                    {confirming.warning}
+                  </span>
+                )}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>

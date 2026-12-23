@@ -76,7 +76,11 @@ export {
 export { DialogCancel } from '@/components/ui/dialog-parts'
 export { Button } from '@/components/ui/button'
 export { useBotHome } from '@/components/settings/bots/use-bot-home-file'
+export { createRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
+export { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 export {
+  botHomeKey,
+  botHomePath,
   readBotHomeDir,
   readBotHomeFile,
   writeBotHomeFile,

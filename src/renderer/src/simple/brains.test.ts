@@ -6,8 +6,8 @@ describe('BRAINS', () => {
     expect(BRAINS.map((b) => b.label)).toEqual(['Claude', 'DeepSeek · free', 'Gemini · free'])
   })
 
-  it('lets Chi pick Claude and DeepSeek, and not Gemini until he has a key', () => {
-    expect(BRAINS.map((b) => b.pickable)).toEqual([true, true, false])
+  it('warns, before a switch, about the one brain whose company may read the chats', () => {
+    expect(BRAINS.map((b) => b.warning !== null)).toEqual([false, false, true])
   })
 })
 
@@ -67,7 +67,7 @@ describe('brainChoice', () => {
       pickable: true,
       note: 'Starts a fresh chat'
     })
-    expect(brainChoice(gemini, { current: false, server: null }).note).toBe('Needs your free key')
+    expect(brainChoice(gemini, { current: false, server: null }).pickable).toBe(true)
     expect(brainChoice(deepseek, { current: true, server: null })).toEqual({
       pickable: false,
       note: 'In use'
@@ -84,6 +84,13 @@ describe('brainChoice', () => {
     expect(brainChoice(deepseek, { current: false, server })).toEqual({
       pickable: false,
       note: 'Couldn’t check Home server'
+    })
+  })
+  it('never offers Gemini on a server: Chi’s key is only on this Mac', () => {
+    const server = { name: 'Home server', installed: ['claude', 'opencode'] }
+    expect(brainChoice(gemini, { current: false, server })).toEqual({
+      pickable: false,
+      note: 'Only on this Mac'
     })
   })
 })

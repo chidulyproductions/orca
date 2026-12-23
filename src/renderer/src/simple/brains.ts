@@ -3,8 +3,8 @@ import type { AgentChatPermissionMode } from './orca'
 // OpenCode's own keyless free model (docs/research/2026-12-14-free-brains.md, route a). Listed by
 // `opencode models` on 2026-12-14 (opencode v2.5.1); keyless promo models can be withdrawn.
 const DEEPSEEK_FREE_MODEL = 'opencode/deepseek-v4.1-flash-free'
-// From the research note (Google's free Flash-Lite tier). Not verified on 2026-12-14: OpenCode lists
-// no google/ models until a key is added, and there is no key on this Mac.
+// Google's free Flash-Lite tier, on the free key Chi added to OpenCode on this Mac. Listed as free on
+// Google's price page and answering on 2026-12-22.
 const GEMINI_FREE_MODEL = 'google/gemini-3.5-flash-lite'
 
 export type Brain = {
@@ -13,20 +13,31 @@ export type Brain = {
   agent: 'claude' | 'opencode'
   model: string | null
   free: boolean
-  /** False while the brain can't run here yet (Gemini needs Chi's free key); shown greyed. */
-  pickable: boolean
+  /** Runs on a key Chi typed into OpenCode on this Mac, so no server can use it. */
+  thisMacOnly: boolean
+  /** Said before a bot is switched to it; null when there is nothing to warn about. */
+  warning: string | null
 }
 
 // No free Kimi exists today (research note), so there is no Kimi brain.
 export const BRAINS: readonly Brain[] = [
-  { id: 'claude', label: 'Claude', agent: 'claude', model: null, free: false, pickable: true },
+  {
+    id: 'claude',
+    label: 'Claude',
+    agent: 'claude',
+    model: null,
+    free: false,
+    thisMacOnly: false,
+    warning: null
+  },
   {
     id: 'deepseek-free',
     label: 'DeepSeek · free',
     agent: 'opencode',
     model: DEEPSEEK_FREE_MODEL,
     free: true,
-    pickable: true
+    thisMacOnly: false,
+    warning: null
   },
   {
     id: 'gemini-free',
@@ -34,7 +45,8 @@ export const BRAINS: readonly Brain[] = [
     agent: 'opencode',
     model: GEMINI_FREE_MODEL,
     free: true,
-    pickable: false
+    thisMacOnly: true,
+    warning: 'Google may read these chats. Keep client and money details out.'
   }
 ]
 
@@ -66,8 +78,8 @@ export function brainChoice(
   if (at.current) {
     return { pickable: false, note: 'In use' }
   }
-  if (!brain.pickable) {
-    return { pickable: false, note: 'Needs your free key' }
+  if (at.server && brain.thisMacOnly) {
+    return { pickable: false, note: 'Only on this Mac' }
   }
   if (at.server && at.server.installed === null) {
     const note = at.server.checkFailed ? 'Couldn’t check' : 'Checking'

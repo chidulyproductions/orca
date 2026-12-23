@@ -12,9 +12,11 @@ import { reportSimpleError } from '../report-error'
 import { updateSimplePrefs } from '../simple-prefs-store'
 import { turnOffRoutine, useRoutineCards } from '../use-bot-routines'
 import { LiveFace } from '../LiveFace'
+import { useAskRules } from '../use-ask-rules'
 import { useOffline, useServerName } from '../use-computers'
 import { switchBrain } from '../switch-brain'
 import { useBotSessionId, useSimpleChat } from '../use-simple-chat'
+import { AskRulesLine } from './AskRulesLine'
 import { ChatItem } from './ChatItem'
 import { Composer } from './Composer'
 import { WaitingMessages } from './WaitingMessages'
@@ -116,11 +118,15 @@ function SimpleChatSession({
   // Orca's offer answers (No thanks) read this chat's session and send through this context, as
   // NativeChatBotHomeScope gives it in Advanced.
   const botKey = botRefKey(bot)
+  const offline = useOffline(bot)
+  const asks = useAskRules(bot, chat.agent, offline === null)
+  const asksFirst = asks.state === 'ready'
   const chatSend = chat.send
-  // Words that didn't go come back to this bot's box, whichever chat is open by then.
+  // Nothing is sent to a bot that may not ask first; the words stay in the box. Words that didn't
+  // go come back to this bot's box, whichever chat is open by then.
   const sendOrGiveBack = useCallback(
-    (text: string) => chatSend(text, (why) => giveBack(botKey, text, why)),
-    [chatSend, botKey]
+    (text: string) => asksFirst && chatSend(text, (why) => giveBack(botKey, text, why)),
+    [asksFirst, chatSend, botKey]
   )
   const kickoff = useMemo<NativeChatBotKickoffView>(
     () => ({
@@ -172,10 +178,9 @@ function SimpleChatSession({
       })
   }
   const serverName = useServerName(bot)
-  const offline = useOffline(bot)
   useEffect(() => {
-    // Waits for the server: the recap keeps for 5 minutes (switch-recap.ts).
-    const text = offline ? null : takeHandover(pendingHandover.get(botKey), sessionId)
+    // Waits for the server and the ask-first check: the recap keeps for 5 minutes (switch-recap.ts).
+    const text = offline || !asksFirst ? null : takeHandover(pendingHandover.get(botKey), sessionId)
     const lost = (why: Unsent): void => {
       if (why === 'returned') {
         reportSimpleError('bring the recap along')(new Error('recap not delivered'))
@@ -184,7 +189,7 @@ function SimpleChatSession({
     if (text && chat.send(text, lost)) {
       pendingHandover.delete(botKey)
     }
-  }, [botKey, sessionId, chat, offline])
+  }, [botKey, sessionId, chat, offline, asksFirst])
   // What a brain switch from the bot's card recaps: this chat's talk, as it stands at the switch.
   const { items, lastTurnByChi } = chat
   useEffect(
@@ -361,6 +366,18 @@ function SimpleChatSession({
           </button>
         )}
       </div>
+      {!offline && (
+        <AskRulesLine
+          state={asks.state}
+          retry={() => {
+            // A switch whose new chat never opened: this opens it.
+            if (chat.agent !== null && chat.agent !== bot.agent) {
+              openBotChat(bot).catch(reportSimpleError('open the new chat'))
+            }
+            asks.retry()
+          }}
+        />
+      )}
       <Composer
         boxRef={composer}
         draftKey={botKey}

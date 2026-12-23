@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   agentJournalItemSubagentId,
   agentSessionLatestFailureLine,
   botTarget,
-  getStructuredAgentSessionStatusFeed,
   openBotChat,
   readBotHomeDir,
   useBotHome,
@@ -25,6 +24,7 @@ import { approvalTurnByChi, offerTurnReader, type ThisWindow } from './chat/turn
 import { waitingMessages, type WaitingMessage } from './chat/waiting-messages'
 import { arrivedMessages } from './chat/arrived-messages'
 import { reportSimpleError } from './report-error'
+import { useChatSummary } from './use-chat-summary'
 import { useMyDeviceId, useServerName } from './use-computers'
 import type { Unsent } from './chat/drafts'
 
@@ -69,21 +69,6 @@ export function useBotSessionId(bot: Bot): {
   }
 }
 
-/** The status feed's usage-limit signal for this chat, read like use-bot-status.ts does. The
- *  summary object itself is the snapshot (the feed stores a new one on every update). */
-function useUsageLimit(bot: Bot, sessionId: string): boolean {
-  const feed = getStructuredAgentSessionStatusFeed(botTarget(bot))
-  useEffect(() => feed.activate(), [feed])
-  const summary = useSyncExternalStore(
-    useCallback(
-      (onChange: () => void) => feed.subscribeSession(sessionId, onChange),
-      [feed, sessionId]
-    ),
-    () => feed.getSnapshot().get(sessionId)
-  )
-  return summary?.usageLimitContinue !== undefined
-}
-
 const LINKED_TEXT = 'Wants to write through a link that may lead outside its own folder'
 
 // A card the window answered itself that is still there after this long is shown to Chi after all.
@@ -108,6 +93,8 @@ export function useSimpleChat(
   sessionId: string
 ): {
   items: SimpleChatItem[]
+  /** What this chat itself runs on (a bot just switched may be on another); null until known. */
+  agent: string | null
   /** The history's first read has come back (Orca's own 'ready'); before then `items` is empty. */
   historyLoaded: boolean
   /** The chat is loaded and up to date; until then nothing is done for Chi without a press. */
@@ -147,7 +134,7 @@ export function useSimpleChat(
     ? null
     : (agentSessionLatestFailureLine(chat.journalItems).line?.fact ?? null)
   const stuck = failure !== null
-  const usageLimit = useUsageLimit(bot, sessionId)
+  const { usageLimit, agent } = useChatSummary(bot, sessionId)
   const brain = currentBrain(bot)
   const hit = freeLimitHit({
     onFreeBrain: brain?.free === true,
@@ -323,6 +310,7 @@ export function useSimpleChat(
   )
   return {
     items,
+    agent,
     waiting: waitingMessages(chat.queuedMessages.cards),
     historyLoaded,
     caughtUp,

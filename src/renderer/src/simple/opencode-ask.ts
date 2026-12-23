@@ -1,8 +1,9 @@
 // OpenCode bots ignore Orca's `permissionMode: 'ask'` (Plan 2 Task 2): OpenCode's own default lets
-// every tool run. Its permission rules come from config, and the closest `opencode.json` to the
-// folder it runs in wins over the global one (https://opencode.ai/docs/config,
-// https://opencode.ai/docs/permissions, read 2026-12-14). So a bot gets an `opencode.json` in its
-// home folder that asks first, and Orca shows each ask as an OK card.
+// every tool run. Its permission rules come from config files, merged in an order: the global one,
+// `opencode.json` from the disk's root down to the bot's folder, then `.opencode/` the same way. So
+// only the bot's own `.opencode/opencode.json` is read after every other. Rules for one agent still
+// beat plain rules, so each agent gets them too (checked on OpenCode 2.5.1, 2026-12-22:
+// docs/research/2026-12-22-gemini-and-ask-rules.md). Orca shows each ask as an OK card.
 
 type Rule = { action: string; resource: string; effect: 'ask' | 'allow' }
 
@@ -22,60 +23,58 @@ export const OPENCODE_ASK_RULES: readonly Rule[] = [
   { action: 'read', resource: '*.env.example', effect: 'allow' }
 ]
 
-export const OPENCODE_ASK_FILE = 'opencode.json'
+export const OPENCODE_ASK_FOLDER = '.opencode'
+export const OPENCODE_ASK_FILE = `${OPENCODE_ASK_FOLDER}/opencode.json`
 
-/** Config files in the same folder that OpenCode merges over `opencode.json`. */
-export const OPENCODE_OVERRIDE_FILES = [
+const own = { permissions: OPENCODE_ASK_RULES }
+
+/** The whole file: the rules for all agents, then again for each agent OpenCode ships with. The
+ *  policy makes OpenCode ignore a saved "Always allow", which otherwise beats every rule. Bots hold
+ *  this text: when it changes, the text before it has to be written over, not refused. */
+export const OPENCODE_ASK_CONTENT = `${JSON.stringify(
+  {
+    $schema: 'https://opencode.ai/config.json',
+    default_agent: 'build',
+    permissions: OPENCODE_ASK_RULES,
+    policies: [{ action: 'experimental.permission.save', resource: '*', effect: 'deny' }],
+    agents: { build: own, plan: own, general: own, explore: own }
+  },
+  null,
+  2
+)}\n`
+
+/** What the window wrote as `opencode.json` in the bot's folder until 2026-12-22. Harmless now. */
+export const OPENCODE_ASK_CONTENT_BEFORE = `${JSON.stringify(
+  { $schema: 'https://opencode.ai/config.json', permissions: OPENCODE_ASK_RULES },
+  null,
+  2
+)}\n`
+
+// What OpenCode reads after `opencode.json` in the same folder, or runs as code from it: either
+// could loosen the rules.
+const READ_LATER = new Set([
   'opencode.jsonc',
-  '.opencode/opencode.json',
-  '.opencode/opencode.jsonc'
-] as const
+  'agent',
+  'agents',
+  'mode',
+  'modes',
+  'plugin',
+  'plugins',
+  'tool',
+  'tools'
+])
 
-export type OpenCodeAskPlan =
-  | { kind: 'write'; content: string }
-  | { kind: 'ready' }
-  | { kind: 'blocked' }
-
-const sameRule = (a: unknown, b: Rule): boolean =>
-  typeof a === 'object' &&
-  a !== null &&
-  'action' in a &&
-  'resource' in a &&
-  'effect' in a &&
-  a.action === b.action &&
-  a.resource === b.resource &&
-  a.effect === b.effect
-
-function endsWithAskRules(content: string): boolean {
-  let config: unknown
-  try {
-    config = JSON.parse(content)
-  } catch {
-    return false
-  }
-  if (typeof config !== 'object' || config === null || !('permissions' in config)) {
-    return false
-  }
-  const rules = config.permissions
-  if (!Array.isArray(rules) || rules.length < OPENCODE_ASK_RULES.length) {
-    return false
-  }
-  const tail = rules.slice(rules.length - OPENCODE_ASK_RULES.length)
-  return OPENCODE_ASK_RULES.every((rule, i) => sameRule(tail[i], rule))
-}
-
-/** What to do with the bot's `opencode.json` (`existing` is null when missing). A file someone else
- *  wrote is never changed: it is ready only if it already ends with the ask rules. */
+/** What to do with the bot's rules file. `existing` is null when missing; `beside`: the names in
+ *  the same folder. A file someone else wrote is never changed. */
 export function openCodeAskPlan(
   existing: string | null,
-  otherConfigFound: boolean
-): OpenCodeAskPlan {
-  if (otherConfigFound) {
-    return { kind: 'blocked' }
+  beside: readonly string[]
+): 'ready' | 'write' | 'blocked' {
+  if (beside.some((name) => READ_LATER.has(name.toLowerCase()))) {
+    return 'blocked'
   }
   if (existing === null || existing.trim() === '') {
-    const config = { $schema: 'https://opencode.ai/config.json', permissions: OPENCODE_ASK_RULES }
-    return { kind: 'write', content: `${JSON.stringify(config, null, 2)}\n` }
+    return 'write'
   }
-  return endsWithAskRules(existing) ? { kind: 'ready' } : { kind: 'blocked' }
+  return existing.trim() === OPENCODE_ASK_CONTENT.trim() ? 'ready' : 'blocked'
 }
