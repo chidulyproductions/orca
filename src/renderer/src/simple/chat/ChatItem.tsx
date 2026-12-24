@@ -19,7 +19,8 @@ export function ChatItem({
   arrived,
   caughtUp,
   maySend,
-  onSelectBot
+  onSelectBot,
+  onAnswer
 }: {
   item: SimpleChatItem
   bot: Bot
@@ -30,6 +31,8 @@ export function ChatItem({
   /** The bot can be reached, and asks before it acts. */
   maySend: boolean
   onSelectBot: (key: string) => void
+  /** Chi wants to answer this message. */
+  onAnswer: (message: string) => void
 }): React.JSX.Element {
   switch (item.kind) {
     case 'from-me':
@@ -38,19 +41,26 @@ export function ChatItem({
           {(item.pictures || item.files) && (
             <SentFiles bot={bot} pictures={item.pictures ?? []} files={item.files ?? []} />
           )}
-          {(item.text || item.unsent) && (
-            <MyMessage
-              text={item.text}
-              color={color}
-              note={item.unsent ? `Not sent: ${bot.name} never got this.` : undefined}
-            />
+          {(item.text || item.quote || item.unsent) && (
+            <div className="group flex items-center justify-end gap-2">
+              {item.text && <AnswerButton onPress={() => onAnswer(item.text)} />}
+              <MyMessage
+                text={item.text}
+                quote={item.quote}
+                color={color}
+                note={item.unsent ? `Not sent: ${bot.name} never got this.` : undefined}
+              />
+            </div>
           )}
         </>
       )
     case 'from-bot':
       return (
-        <div className="max-w-[90%]">
-          <BotItemMarkdown text={item.text} className="text-[15px] leading-[22px]" />
+        <div className="group flex items-end gap-2">
+          <div className="min-w-0 max-w-[90%]">
+            <BotItemMarkdown text={item.text} className="text-[15px] leading-[22px]" />
+          </div>
+          <AnswerButton onPress={() => onAnswer(item.text)} />
         </div>
       )
     case 'make-bot':
@@ -157,4 +167,20 @@ export function ChatItem({
         </div>
       )
   }
+}
+
+/** Shown beside the message under the mouse. A sign, not a word: ⌘F would find the word on every row. */
+function AnswerButton({ onPress }: { onPress: () => void }): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      aria-label="Answer this message"
+      title="Answer this message"
+      className="flex size-7 shrink-0 items-center justify-center rounded-full border bg-card text-sm opacity-0 hover:bg-accent focus-visible:opacity-100 group-hover:opacity-100"
+      data-simple-answer
+    >
+      ↩
+    </button>
+  )
 }

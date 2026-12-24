@@ -1,9 +1,11 @@
 import type { QueuedMessageCard } from '../orca'
 import { readAttached } from './attached'
+import { readReply } from './reply'
 
 export type WaitingMessage = {
   id: string
   text: string
+  quote?: string | null
   files: number
   held: boolean
   busy: boolean
@@ -26,7 +28,7 @@ export function waitingMessages(
       .map((c) => ({ c, said: readAttached(c.text) }))
       .map(({ c, said }) => ({
         id: c.messageId,
-        text: said.text,
+        ...readReply(said.text),
         files: said.paths.length + (c.images?.length ?? 0),
         held: c.hold !== 'turn' && c.hold !== 'sending',
         busy: c.hold === 'sending' || inFlight(c.messageId)

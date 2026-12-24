@@ -5,6 +5,7 @@ import {
   type AgentJournalSubmission
 } from '../orca'
 import { handoverMessage } from './finish-on-claude'
+import { withReply } from './reply'
 import {
   approvalTurnByChi,
   approvalTurnWords,
@@ -185,6 +186,16 @@ describe('approvalTurnByChi', () => {
       const words = approvalTurnWords(approval('t1'), journal, [], { on: 'this-mac' })
       expect(words).toBe(said)
     }
+  })
+
+  it('never reads the message Chi is answering as his words', () => {
+    const said = (text: string): string | null =>
+      approvalTurnWords(approval('t1'), [typed('u1', {}, text), turn('t1', 'u1')], [], {
+        on: 'this-mac'
+      })
+    expect(said(withReply('Sounds good', 'Remind me at 9 to pay'))).toBe('Sounds good')
+    expect(said('> remind me at 9\n> and at 10\n\nno thanks')).toBe('no thanks')
+    expect(said(withReply('', 'Remind me at 9 to pay'))).toBeNull()
   })
 
   it('counts files sent without a word as nobody asking', () => {

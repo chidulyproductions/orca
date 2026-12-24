@@ -23,6 +23,10 @@ const WAIT =
 
 type Talk = Extract<SimpleChatItem, { kind: 'from-me' | 'from-bot' }>
 
+/** Chi's words with what they answer, or "Do that one" would mean nothing to the new brain. */
+const saidIn = (i: Talk): string =>
+  i.kind === 'from-me' && i.quote ? `(answering “${i.quote}”) ${i.text}` : i.text
+
 /** What the new brain gets when a bot changes brains: a short recap, then what to do next. Sent
  *  when a free brain runs out (design §4, "offers to finish the task on Claude") and, with
  *  `toBrain`, on an ordinary switch from the bot's card. The new brain is told to carry on with
@@ -50,7 +54,7 @@ export function handoverMessage(input: {
   const recap = (carryOn ? talk.slice(0, lastAt) : talk).slice(-(input.maxItems ?? 6))
   const max = input.maxChars ?? 600
   const lines = recap.map(
-    (i) => `${i.kind === 'from-me' ? 'Me' : input.botName}: ${clip(i.text, max)}`
+    (i) => `${i.kind === 'from-me' ? 'Me' : input.botName}: ${clip(saidIn(i), max)}`
   )
   const from = shortBrainName(input.fromBrain)
   const opening =
@@ -59,7 +63,7 @@ export function handoverMessage(input: {
       : `${SWITCH_START}${from} to ${shortBrainName(input.toBrain)}.`
   const where = lines.length > 0 ? ` Here’s where we were:\n\n${lines.join('\n')}` : ''
   const otherwise = input.toBrain === undefined ? ASK_FIRST : WAIT
-  const next = carryOn && last ? `Please carry on with: ${last.text}` : otherwise
+  const next = carryOn && last ? `Please carry on with: ${saidIn(last)}` : otherwise
   return `${opening}${where}\n\n${next}`
 }
 

@@ -1,3 +1,4 @@
+import { readReply } from './chat/reply'
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff, isQuietBotResult } from './orca'
 import { readHandover } from './chat/finish-on-claude'
 import { isRestartLine } from './chat/restart-note'
@@ -71,5 +72,5 @@ export function summaryPreview(s: SummaryLike | undefined): string | null {
   if (isRestartLine(prompt)) {
     return 'Picking up after a restart'
   }
-  return mailPreview(prompt) ?? `You: ${prompt}`
+  return mailPreview(prompt) ?? `You: ${oneLine(readReply(s?.latestPrompt ?? '').text) || prompt}`
 }

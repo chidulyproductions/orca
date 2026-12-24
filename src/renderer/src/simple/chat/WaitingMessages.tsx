@@ -27,6 +27,7 @@ export function WaitingMessages({
         <div key={w.id} data-simple-waiting>
           <MyMessage
             color={color}
+            quote={w.quote ?? undefined}
             text={[w.text, w.files > 0 && `📎 ${w.files === 1 ? '1 file' : `${w.files} files`}`]
               .filter(Boolean)
               .join('\n')}

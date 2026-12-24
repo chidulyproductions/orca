@@ -42,6 +42,13 @@ describe('handoverMessage', () => {
     expect(text).toContain(`Gig Bot: ${'x'.repeat(10)}…`)
   })
 
+  it('brings along what Chi’s last message answers', () => {
+    const items = [{ ...me('1', 'Do that one'), quote: 'Late slot?' }]
+    expect(handoverMessage({ ...base, items })).toContain(
+      'Please carry on with: (answering “Late slot?”) Do that one'
+    )
+  })
+
   it('still opens with the handover line when the last message is the only one', () => {
     expect(handoverMessage({ ...base, items: [me('1', 'Hello')] })).toBe(
       'I’m moving this over from DeepSeek, which ran out for today.\n\nPlease carry on with: Hello'

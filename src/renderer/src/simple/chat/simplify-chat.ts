@@ -17,6 +17,7 @@ import { readHandover } from './finish-on-claude'
 import { onOneLine } from './import-done-lines'
 import { notesLines } from './notes-lines'
 import { readAttached } from './attached'
+import { readReply } from './reply'
 import { isRestartNote } from './restart-note'
 import { startsAfresh } from './time-marks'
 import type { OfferTurn } from './turn-by-chi'
@@ -27,6 +28,8 @@ export type SimpleChatItem =
       kind: 'from-me'
       id: string
       text: string
+      /** The message this one answers, in short. */
+      quote?: string
       unsent?: true
       pictures?: string[]
       files?: string[]
@@ -251,11 +254,13 @@ export function simplifyChat(
         const to = handover.toBrain ? { toBrain: handover.toBrain } : {}
         items.push({ kind: 'handover', id: m.id, fromBrain: handover.fromBrain, ...to })
       } else if (t || pictures.length > 0) {
-        const { text, paths } = readAttached(t)
+        const { text: said, paths } = readAttached(t)
+        const { quote, text } = readReply(said)
         items.push({
           kind: 'from-me',
           id: m.id,
           text,
+          ...(quote === null ? {} : { quote }),
           ...(pictures.length > 0 ? { pictures } : {}),
           ...(paths.length > 0 ? { files: paths } : {}),
           ...(m.unsent ? { unsent: true as const } : {})

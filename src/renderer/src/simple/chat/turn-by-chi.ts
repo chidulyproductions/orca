@@ -48,7 +48,10 @@ const textOf = ({ body }: Row): string =>
 // so all from the first one on is left out: Orca's own reading of them misses folders, names with no
 // ending and any after a stray backtick. Losing words typed after a path only means a card shows.
 const FIRST_FILE = /@(?:["']|[^\s@]*[\\/])/
-const wordsOf = (row: Row): string => (textOf(row).split(FIRST_FILE, 1)[0] ?? '').trim()
+// So are the lines he quotes: they are what he answers, often the bot's own words.
+const QUOTED = /^[^\S\n]*>.*$/gm
+const wordsOf = (row: Row): string =>
+  (textOf(row).replace(QUOTED, '').split(FIRST_FILE, 1)[0] ?? '').trim()
 
 /** A message typed in this window. A positive mark, never the absence of others: a paired phone,
  *  another agent, a routine, a relayed message and Orca's own notices all read false. The window's

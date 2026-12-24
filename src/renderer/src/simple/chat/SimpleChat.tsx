@@ -23,6 +23,7 @@ import { ChatMark } from './ChatMark'
 import { Composer } from './Composer'
 import { WaitingMessages } from './WaitingMessages'
 import { sendWithFiles } from './send-message'
+import { startAnswer } from './reply'
 import { useAttach } from './use-attach'
 import { useLastLooked } from './last-looked'
 import { chatMarks } from './time-marks'
@@ -349,6 +350,7 @@ function SimpleChatSession({
                         })
                       }
                       onSelectBot={onSelectBot}
+                      onAnswer={(message) => startAnswer(botKey, message, composer)}
                     />
                   </Fragment>
                 ))}

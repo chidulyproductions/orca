@@ -5,6 +5,7 @@ import { reportSimpleError } from '../report-error'
 import type { Offline } from '../use-computers'
 import { AttachedFiles } from './AttachedFiles'
 import { setDraft, UNSENT, useDraft } from './drafts'
+import { quoteOf, setAnswering, useAnswering } from './reply'
 import type { AttachControl } from './use-attach'
 
 // These words alone mean the button, not a message: the bot would only read it once it had finished.
@@ -36,6 +37,7 @@ export function Composer({
   attach: AttachControl | null
 }): React.JSX.Element {
   const draft = useDraft(draftKey)
+  const answered = useAnswering(draftKey)
   const [refused, setRefused] = useState(false)
   const pressStop = (): void => {
     if (stop && !stop.stopping) {
@@ -71,6 +73,23 @@ export function Composer({
           name={serverName ?? computerName('')}
           waiting={!!draft.text}
         />
+      )}
+      {answered !== null && (
+        <div
+          className="mx-auto mb-2 flex max-w-[720px] items-center gap-2 border-l-2 pl-3 text-xs text-muted-foreground"
+          data-simple-answering
+        >
+          <span className="min-w-0 flex-1 truncate">Answering: {quoteOf(answered)}</span>
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setAnswering(draftKey, null)}
+            aria-label="Don’t answer this message"
+            className="shrink-0 rounded-full px-1 hover:text-foreground"
+          >
+            ✕
+          </button>
+        </div>
       )}
       {attach && (
         <div className="mx-auto max-w-[720px]">
