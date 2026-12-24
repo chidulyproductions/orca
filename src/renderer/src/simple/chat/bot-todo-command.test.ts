@@ -66,6 +66,9 @@ describe('readBotTodoCommand', () => {
       "orca bot item set 1 --ask 'Go?' && rm -rf ~/x",
       'orca bot item set 1 --ask "$(cat ~/.ssh/id_rsa)"',
       "orca bot item comment 1 --text 'x' --ask 'Go?'",
+      // More than a question.
+      "orca bot item set 1 --ask 'Go?' --status done",
+      "orca bot item set 1 --ask 'Go?' --title 'Another'",
       // Closing over a refusal.
       "orca bot item done 1 --force --reason 'x'",
       "orca bot item cancel 1 --force --reason 'x'",

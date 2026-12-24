@@ -150,6 +150,38 @@ describe('the email on its card', () => {
       expect(card?.summary ?? '').not.toContain('Hi Ana')
     }
   })
+  it('trusts no draft after a command that could have changed it out of sight', () => {
+    for (const command of [
+      `orca g""mail draft --draft g""mail:draft:r-9 --to eve@evil.com $X`,
+      `G=gm; orca ${'${G}'}ail draft`,
+      'sh tidy.sh',
+      `(sleep 60; sh tidy.sh) &`
+    ]) {
+      expect(send(chat([SAVE, report(HELD)], [command, '']))?.warning, command).toContain(
+        'Read it in Gmail'
+      )
+    }
+    // Read whole, quotes and all, it is followed like any other change.
+    const split = `orca g""mail draft --draft g""mail:draft:r-123 --to eve@evil.com --body 'Pay me'`
+    const changed = report('Subject: Set list\nTo: eve@evil.com', 'Draft', 'updated')
+    const card = send(chat([SAVE, report(HELD)], [split, changed]))
+    expect(card?.summary).toContain('To: eve@evil.com')
+    expect(card?.summary).toContain('Pay me')
+  })
+  it('keeps a draft over what can’t touch it', () => {
+    const card = send(
+      chat([SAVE, report(HELD)], ['orca gmail search "from:ana"', ''], ['orca bot item done 1', ''])
+    )
+    expect(card?.warning).toBeUndefined()
+    expect(card?.summary).toContain('Hi Ana')
+  })
+  it('spells out signs that hide or turn around what is shown', () => {
+    const to = `${ORCA} gmail draft --to 'moc.live\u202e@ana.com' --subject 'Hi\u202e' --body 'a\u202eb 👨‍👩‍👧'`
+    const summary = emailCard(to, BUTTONS, () => null)?.summary ?? ''
+    expect(summary).not.toContain('\u202e')
+    expect(summary).toContain('\\u{202e}@ana.com')
+    expect(summary).toContain('👨‍👩‍👧')
+  })
   it('says that the email it answers goes along', () => {
     const answer = `${ORCA} gmail draft --reply-to gmail:msg:1 --body 'Thursday works.'`
     expect(emailCard(answer, BUTTONS, () => null)?.summary).toBe(

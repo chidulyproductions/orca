@@ -16,6 +16,8 @@ it('knows a page made of files on this Mac from a site', () => {
   for (const url of [
     'file:///Users/chi/.orca/bots/gig/report.html',
     'http://localhost:8000/',
+    'http://localtest.me:8000/',
+    'http://127.0.0.1.nip.io:3000/',
     'http://127.0.0.1:8000/x',
     'http://[::1]:3000/',
     'http://studio.local/',

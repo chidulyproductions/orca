@@ -10,7 +10,8 @@ import {
   approvalTurnByChi,
   approvalTurnWords,
   offerTurnReader,
-  type ThisWindow
+  type ThisWindow,
+  changeRoutine
 } from './turn-by-chi'
 
 type Row = AgentJournalRenderItem
@@ -197,6 +198,9 @@ describe('approvalTurnByChi', () => {
     expect(said('> remind me at 9\n> and at 10\n\nno thanks')).toBe('no thanks')
     expect(said('Ask [Bot: remind me at 9](bot:x) today')).toBe('Ask   today')
     expect(said('Read @Nine/remind me at 9.md')).toBe('Read')
+    const change = changeRoutine('Mail”: check it\nevery morning')
+    expect(said(`${change}make it shorter`)).toBe('Change the routine: make it shorter')
+    expect(said(`Hi\n\n${change}at 9`)).toBe('Hi\n\nChange the routine: at 9')
     expect(said(withReply('', 'Remind me at 9 to pay'))).toBeNull()
   })
 

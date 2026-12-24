@@ -1,5 +1,6 @@
 import { readEmailCommand, type Email } from './email-command'
 import type { SavedDraft } from './email-drafts'
+import { plain } from './file-ask'
 import type { OkButton } from './ok-buttons'
 import type { OkCard } from './ok-cards'
 
@@ -11,7 +12,23 @@ const WHOM = {
   'answer-all': 'everyone on it, shown before you send'
 }
 
-function shown(email: Email, to: string | null): string {
+// Signs that turn text around, so it reads as other words than it is. In what is written freely only
+// these are spelled out: an emoji can hold other unseen ones.
+const TURNS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+const straight = (text: string): string =>
+  text.replace(TURNS, (sign) => `\\u{${sign.charCodeAt(0).toString(16)}}`)
+const who = (people: string | null): string | null => people && plain(people)
+
+function shown(said: Email, to: string | null): string {
+  const email: Email = {
+    from: who(said.from),
+    to: who(said.to),
+    cc: who(said.cc),
+    bcc: who(said.bcc),
+    attached: who(said.attached),
+    subject: said.subject && straight(said.subject),
+    body: said.body && straight(said.body)
+  }
   const lines = [
     ['From', email.from ?? 'the usual Google account'],
     ['To', email.to && to ? `${to}, ${email.to}` : (email.to ?? to)],
@@ -61,7 +78,7 @@ export function emailCard(
         people ? null : 'People and subject stay as they are.',
         email.body === null
           ? 'The words stay as they are.'
-          : `New words:\n${email.body || '(no words)'}`
+          : `New words:\n${straight(email.body) || '(no words)'}`
       ]
         .filter(Boolean)
         .join('\n\n'),
@@ -74,7 +91,7 @@ export function emailCard(
     text: 'Send this email?',
     summary: saved
       ? shown(saved, saved.to ? null : 'nobody yet')
-      : `From: ${read.from ?? 'the usual Google account'}`,
+      : `From: ${who(read.from) ?? 'the usual Google account'}`,
     ...(words === null
       ? {
           warning:

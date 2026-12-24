@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { draftOf, forgetDraftsForTests, giveBack, setDraft, subscribeDrafts } from './drafts'
+import {
+  draftOf,
+  forgetDraftsForTests,
+  giveBack,
+  setDraft,
+  subscribeDrafts,
+  draftRoutineChange
+} from './drafts'
 
 const KEY = 'runtime:e1\u0000bot'
 
@@ -50,4 +57,12 @@ describe('drafts', () => {
     setDraft(KEY, 'x')
     expect(calls).toBe(1)
   })
+})
+
+it('starts a change to a routine below what he had begun to write', () => {
+  setDraft('begun', 'Call Ana \n')
+  draftRoutineChange('begun', 'Van')
+  expect(draftOf('begun').text).toBe('Call Ana\n\nChange the routine “Van”: ')
+  draftRoutineChange('empty', 'Van')
+  expect(draftOf('empty').text).toBe('Change the routine “Van”: ')
 })

@@ -51,8 +51,17 @@ const textOf = ({ body }: Row): string =>
 const FIRST_FILE = /@(?:["']|[^\s@]*[\\/])/
 // So are the lines he quotes: they are what he answers, often the bot's own words.
 const QUOTED = /^[^\S\n]*>.*$/gm
+// The button on a routine's card starts his message with the routine's name, which a bot wrote.
+export const changeRoutine = (name: string): string =>
+  `Change the routine “${name.replace(/\s+/g, ' ')}”: `
+const ROUTINE_NAME = /^Change the routine “.*”:/gm
 const wordsOf = (row: Row): string =>
-  withoutMentions(textOf(row).replace(QUOTED, '').split(FIRST_FILE, 1)[0] ?? '').trim()
+  withoutMentions(
+    textOf(row)
+      .replace(QUOTED, '')
+      .replace(ROUTINE_NAME, 'Change the routine:')
+      .split(FIRST_FILE, 1)[0] ?? ''
+  ).trim()
 
 /** A message typed in this window. A positive mark, never the absence of others: a paired phone,
  *  another agent, a routine, a relayed message and Orca's own notices all read false. The window's

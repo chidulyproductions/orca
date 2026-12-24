@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { keep } from '../keep'
 import { dayOf } from './time-marks'
 
 const KEY = 'simple-shell:left-at:v1'
@@ -21,8 +22,7 @@ function read(): Record<string, number> {
 export function useLastLooked(botKey: string): number | null {
   const [leftAt] = useState(() => read()[botKey] ?? null)
   useEffect(() => {
-    const leave = (): void =>
-      localStorage.setItem(KEY, JSON.stringify({ ...read(), [botKey]: Date.now() }))
+    const leave = (): void => keep(KEY, JSON.stringify({ ...read(), [botKey]: Date.now() }))
     // Quitting or reloading doesn't unmount the chat.
     window.addEventListener('pagehide', leave)
     return () => {

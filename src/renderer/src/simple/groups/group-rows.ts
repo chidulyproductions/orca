@@ -15,10 +15,13 @@ const PREFIX = 'group:'
 export const groupKey = (group: Pick<BotGroup, 'id'>): string => PREFIX + group.id
 export const isGroupKey = (key: string | null): boolean => key?.startsWith(PREFIX) === true
 
-/** Only bots on Claude, on this Mac: a free brain must never act in a room whose words we don't
- *  read for it, and Orca keeps a group on one computer. */
-export const mayJoin = (bot: { agent: string; hostId: string }): boolean =>
-  bot.agent === 'claude' && bot.hostId === 'local'
+type Joining = { agent: string; hostId: string; permissionMode?: string | undefined }
+
+/** Only bots on Claude, on this Mac, that ask first: a free brain must never act in a room whose
+ *  words we don't read for it, Orca keeps a group on one computer, and one set to act by itself (in
+ *  Advanced) would do what other bots say without a card. */
+export const mayJoin = (bot: Joining): boolean =>
+  bot.agent === 'claude' && bot.hostId === 'local' && bot.permissionMode === 'ask'
 
 export type Member = { bot: Bot; sessionId: string }
 
@@ -41,6 +44,11 @@ export function whyNotSend(
 ): string | null {
   if (group.remoteMembers?.length) {
     return 'This group has a bot on another computer. It only works in Advanced.'
+  }
+  const acts = members.filter(({ bot }) => bot.agent === 'claude' && bot.permissionMode !== 'ask')
+  if (acts.length > 0) {
+    const names = acts.map(({ bot }) => bot.name).join(', ')
+    return `Set to act without asking: ${names}. Press the group’s name and take it out to go on.`
   }
   const other = members.filter(
     ({ bot }, at) => !mayJoin(bot) || (agents[at] !== null && agents[at] !== 'claude')

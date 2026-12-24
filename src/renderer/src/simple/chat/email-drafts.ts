@@ -1,6 +1,9 @@
 import type { NativeChatMessage } from '../orca'
 import { readEmailCommand, type Email, type EmailCommand } from './email-command'
+import { readBotTodoCommand } from './bot-todo-command'
+import { readLookOnlyCommand } from './look-only-command'
 import { commandOf } from './ok-cards'
+import { orcaCommandWords } from './orca-command'
 
 type Save = Exclude<EmailCommand, { does: 'send' }>
 
@@ -63,6 +66,41 @@ function readReport(output: string): { ref: string; quotes: boolean; people: Ema
 const isCut = (input: unknown): boolean =>
   typeof input === 'object' && input !== null && 'truncated' in input && input.truncated === true
 
+// Claude's own tools that can't reach Gmail. A helper, a server's tool or one not known here might.
+const HARMLESS: ReadonlySet<string> = new Set([
+  'Read',
+  'Glob',
+  'Grep',
+  'LS',
+  'TodoWrite',
+  'WebFetch',
+  'WebSearch',
+  'Write',
+  'Edit',
+  'MultiEdit'
+])
+const LEAVES_WORDS: ReadonlySet<string> = new Set([
+  'search',
+  'read',
+  'archive',
+  'label',
+  'mark-read'
+])
+
+/** Whether a tool call surely changes no draft. A command counts only when it is known whole: one
+ *  could name Gmail in a way no search for the word finds, or run a file that does. */
+function leavesDrafts(name: string, command: string | null): boolean {
+  if (command === null) {
+    return HARMLESS.has(name)
+  }
+  const [noun, verb = ''] = orcaCommandWords(command) ?? []
+  return (
+    (noun === 'gmail' && LEAVES_WORDS.has(verb)) ||
+    readLookOnlyCommand(command) !== null ||
+    readBotTodoCommand(command) !== null
+  )
+}
+
 /** The drafts this chat saved, by their Gmail ref, as each was left. What can't be followed is
  *  forgotten, so a card never shows words that may no longer be the draft's. */
 export function savedDrafts(messages: readonly NativeChatMessage[]): Map<string, SavedDraft> {
@@ -71,19 +109,13 @@ export function savedDrafts(messages: readonly NativeChatMessage[]): Map<string,
   const saving = new Map<string, { email: Save; before: SavedDraft | undefined }>()
   for (const block of messages.flatMap((m) => m.blocks)) {
     if (block.type === 'tool-call') {
-      if (isCut(block.input)) {
-        drafts.clear()
-        continue
-      }
-      const command = commandOf(block.input) ?? ''
-      if (!/gmail/i.test(command)) {
-        continue
-      }
-      const email = readEmailCommand(command)
+      const command = commandOf(block.input)
+      const email = command === null || isCut(block.input) ? null : readEmailCommand(command)
       if (email === null) {
-        // A command that only looks changes nothing; any other may have changed any of them.
-        if (/draft/i.test(command)) {
+        if (isCut(block.input) || !leavesDrafts(block.name, command)) {
           drafts.clear()
+          // One being saved right now may be changed after its report as well.
+          saving.clear()
         }
         continue
       }

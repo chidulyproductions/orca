@@ -57,14 +57,18 @@ export function GroupChat({
     last: last ? `${last.id}:${last.kind}` : '',
     routines: []
   })
+  // Orca takes the same words under the same id once, so sending again what did arrive adds nothing.
+  const unsent = useRef<{ text: string; id: string } | null>(null)
   const send = (text: string): boolean => {
     if (blocked !== null) {
       return false
     }
+    const id = unsent.current?.text === text ? unsent.current.id : createNonSecureContextUuid()
+    unsent.current = null
     callBotRpc<{ message: BotGroupMessage }>(group, 'bots.groups.send', {
       groupId: group.id,
       revision: group.revision,
-      messageId: createNonSecureContextUuid(),
+      messageId: id,
       text
     })
       .then(({ message }) => {
@@ -72,6 +76,7 @@ export function GroupChat({
         apply({ kind: 'sent', message })
       })
       .catch((error: unknown) => {
+        unsent.current = { text, id }
         giveBack(key, text, 'returned')
         setProblem(botErrorText(error))
       })

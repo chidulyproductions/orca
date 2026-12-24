@@ -74,13 +74,19 @@ export function DictateButton({
       dispatchDictationControl('stop')
       return
     }
-    goToBox(boxRef.current)
+    const box = boxRef.current
+    goToBox(box)
     // Read now, not kept: a download may have finished, or been deleted in Advanced.
     await useAppStore.getState().refreshModelStates()
     const { settings, modelStates } = useAppStore.getState()
     const model = modelStates.find((m) => m.id === settings?.voice?.sttModel)
     const microphoneOff = await microphoneIsOff()
+    // He opened another chat meanwhile: listening now would put his words there.
+    if (!box?.isConnected || boxRef.current !== box) {
+      return
+    }
     if (settings?.voice?.enabled && isSpeechModelReady(model) && !microphoneOff) {
+      goToBox(box)
       dispatchDictationControl('toggle')
     } else {
       setSetup({ microphoneOff })

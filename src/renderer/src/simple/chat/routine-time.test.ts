@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { routineTime, timeUpdates } from './routine-time'
+import { atMinute, routineTime, timeUpdates } from './routine-time'
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const base = { dtstart: 1, timezone: zone, rrule: 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=5' }
@@ -55,4 +55,9 @@ it('leaves to the bot what the boxes can’t say', () => {
   expect(routineTime({ ...base, timezone: other }, 'local')).not.toBeNull()
   expect(routineTime({ ...base, timezoneExplicit: true }, 'runtime:e1')).not.toBeNull()
   expect(timeUpdates({ every: 'daily', time: '', day: 1 }, { createdAt: 0 }, 0)).toMatch(/Pick/)
+})
+
+it('takes a minute after the time box was emptied', () => {
+  expect(atMinute('', 5)).toBe('00:05')
+  expect(atMinute('18:30', 5)).toBe('18:05')
 })

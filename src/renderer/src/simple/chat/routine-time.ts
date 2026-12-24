@@ -22,6 +22,10 @@ type Timed = Pick<
 
 const two = (n: number): string => String(n).padStart(2, '0')
 
+/** The same hour at another minute; an emptied time box had none. */
+export const atMinute = (time: string, minute: number): string =>
+  `${time.slice(0, 3) || '00:'}${two(minute)}`
+
 /** As a date box wants it, on this Mac's clock. */
 export function momentOf(at: number): string {
   const d = new Date(at)

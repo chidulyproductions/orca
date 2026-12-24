@@ -1,4 +1,4 @@
-import { EVERY, type RoutineTime } from './chat/routine-time'
+import { atMinute, EVERY, type RoutineTime } from './chat/routine-time'
 
 const BOX = 'rounded-lg border bg-background px-2 py-1 text-sm'
 const WORDS = {
@@ -36,7 +36,12 @@ export function RoutineTimeBoxes({
         aria-label={`How often ${name} runs`}
         value={time.every}
         onChange={(e) =>
-          onTime({ ...time, every: EVERY.find((every) => every === e.target.value) ?? time.every })
+          onTime({
+            ...time,
+            every: EVERY.find((every) => every === e.target.value) ?? time.every,
+            // An emptied time shows as minute 0 below, so that is what it is from here on.
+            time: time.time || '00:00'
+          })
         }
         className={BOX}
       >
@@ -72,7 +77,7 @@ export function RoutineTimeBoxes({
               const minute = Math.min(59, Math.max(0, Math.floor(Number(e.target.value))))
               onTime({
                 ...time,
-                time: `${time.time.slice(0, 3)}${String(minute).padStart(2, '0')}`
+                time: atMinute(time.time, minute)
               })
             }}
             className={`w-16 ${BOX}`}

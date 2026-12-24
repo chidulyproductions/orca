@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Button,
   Dialog,
@@ -42,26 +42,30 @@ export function GroupDialog({
   const [problem, setProblem] = useState<string | null>(null)
   // Only bots still in the list: one deleted, or moved off Claude, can't be kept.
   const botIds = chosen.filter((id) => bots.some((b) => b.id === id))
+  // Made, but not yet set up: trying again must not make a second one.
+  const half = useRef<BotGroup | null>(null)
   const save = (): void => {
     const replyMode = { kind: everyone ? 'all' : 'mentions' }
     const title = name.trim()
     setBusy(true)
     setProblem(null)
+    const there = group ?? half.current
     const saved =
-      group === null
+      there === null
         ? callBotGroupRpc<{ group: BotGroup }>(HERE, 'bots.groups.create', { name: title, botIds })
-        : Promise.resolve({ group })
+        : Promise.resolve({ group: there })
     saved
-      .then(({ group: made }) =>
+      .then(({ group: made }) => {
+        half.current = made
         // Orca lets the first bot answer unless told otherwise.
-        callBotGroupRpc<{ group: BotGroup }>(HERE, 'bots.groups.update', {
+        return callBotGroupRpc<{ group: BotGroup }>(HERE, 'bots.groups.update', {
           groupId: made.id,
           revision: made.revision,
           name: title,
           botIds,
           replyMode
         })
-      )
+      })
       .then(async ({ group: made }) => {
         await refreshBotGroups()
         onMade(groupKey(made))
@@ -78,8 +82,8 @@ export function GroupDialog({
         <DialogHeader>
           <DialogTitle>{group ? 'This group' : 'New group'}</DialogTitle>
           <DialogDescription>
-            Several bots in one chat. Bots on a free brain can’t join. In a group every OK card is
-            yours to press.
+            Several bots in one chat. Bots on a free brain can’t join, nor ones set to act without
+            asking. In a group every OK card is yours to press.
           </DialogDescription>
         </DialogHeader>
         <ImeInput

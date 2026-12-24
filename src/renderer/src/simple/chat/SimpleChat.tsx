@@ -28,7 +28,7 @@ import { startAnswer } from './reply'
 import { useAttach } from './use-attach'
 import { useLastLooked, useToday } from './last-looked'
 import { chatMarks } from './time-marks'
-import { giveBack, setDraft, type Unsent } from './drafts'
+import { draftRoutineChange, giveBack, type Unsent } from './drafts'
 import { bringsAlong, handoverMessage, takeHandover } from './finish-on-claude'
 import { useOlderMessages } from './older-messages'
 import { useFindBar, useFindRequest, type FindRequest } from './find-in-chat'
@@ -231,7 +231,7 @@ function SimpleChatSession({
     updateSimplePrefs((p) => ({ ...p, seenRoutines: [...new Set([...p.seenRoutines, id])] }))
   const change = (card: RoutineCardData): void => {
     seen(card.id)
-    setDraft(botKey, `Change the routine “${card.name}”: `)
+    draftRoutineChange(botKey, card.name)
     composer.current?.focus()
   }
   const turnOff = (card: RoutineCardData): void => {

@@ -30,9 +30,12 @@ function isOutside(url: string): boolean {
     return true
   }
   try {
-    const { protocol, hostname } = new URL(url)
+    const { protocol, hostname, port } = new URL(url)
     return (
       /^https?:$/.test(protocol) &&
+      // A name out in the world can lead back to this Mac (localtest.me:8000). What serves files here
+      // nearly always has a port of its own; a site hardly ever does.
+      port === '' &&
       /\.[a-z][a-z0-9-]*$/i.test(hostname) &&
       !/\.(?:local|localhost|internal|home|lan)$/i.test(hostname)
     )

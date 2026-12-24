@@ -48,6 +48,12 @@ function without(words: readonly string[], alone: readonly string[]): string[] {
   return words.filter((word, i) => !alone.includes(word) || words.indexOf(word) !== i)
 }
 
+const WITH_A_QUESTION: ReadonlySet<string> = new Set([
+  '--status',
+  '--comment',
+  '--expected-version'
+])
+
 /** The words without a question for Chi (`--ask … --option … --recommended 2 --multi`, any number of
  *  times); `asked` says there was one. Null when a part of it isn't plain or stands before any --ask. */
 function withoutQuestion(words: readonly string[]): { rest: string[]; asked: boolean } | null {
@@ -103,7 +109,10 @@ export function readBotTodoCommand(full: string): BotTodo | null {
     return null
   }
   if (question.asked || pairs.get('--status')?.trim().replace('_', '-') === 'needs-you') {
-    return { does: 'ask', item }
+    // The card says only that it asks, so a command that changes more is shown as any other command.
+    const only = [...pairs.keys()].every((flag) => WITH_A_QUESTION.has(flag))
+    const status = pairs.get('--status')?.trim().replace('_', '-') ?? 'needs-you'
+    return only && status === 'needs-you' ? { does: 'ask', item } : null
   }
   return verb === 'set' && pairs.size === 0 ? null : { does: known.does, item }
 }

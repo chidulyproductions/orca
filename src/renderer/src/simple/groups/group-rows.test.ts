@@ -65,21 +65,33 @@ it('never shows one bot’s words as Chi’s', () => {
 })
 
 it('lets in only bots on Claude on this Mac', () => {
-  expect(mayJoin({ agent: 'claude', hostId: 'local' })).toBe(true)
-  expect(mayJoin({ agent: 'opencode', hostId: 'local' })).toBe(false)
-  expect(mayJoin({ agent: 'claude', hostId: 'runtime:x' })).toBe(false)
+  const ask = { permissionMode: 'ask' }
+  expect(mayJoin({ agent: 'claude', hostId: 'local', ...ask })).toBe(true)
+  expect(mayJoin({ agent: 'opencode', hostId: 'local', ...ask })).toBe(false)
+  expect(mayJoin({ agent: 'claude', hostId: 'runtime:x', ...ask })).toBe(false)
+  // One that acts by itself, or by Orca's own setting, which may say the same.
+  expect(mayJoin({ agent: 'claude', hostId: 'local', permissionMode: 'full-access' })).toBe(false)
+  expect(mayJoin({ agent: 'claude', hostId: 'local' })).toBe(false)
   expect(isGroupKey('group:g1')).toBe(true)
   expect(isGroupKey(null)).toBe(false)
 })
 
 it('sends nothing while a member runs on something else, or nobody knows on what', () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these fields are read.
-  const bot = { id: 'b1', name: 'Gig Bot', agent: 'claude', hostId: 'local' } as Bot
+  const bot = {
+    id: 'b1',
+    name: 'Gig Bot',
+    agent: 'claude',
+    hostId: 'local',
+    permissionMode: 'ask'
+  } as Bot
   const members = [{ bot, sessionId: 's1' }]
   expect(whyNotSend({}, members, ['claude'])).toBeNull()
   // Joined on a free brain, on Claude since: its chat here is still the old one.
   expect(whyNotSend({}, members, ['opencode'])).toContain('Gig Bot')
   expect(whyNotSend({}, members, [null])).toContain('One moment')
+  const loose = [{ bot: { ...bot, permissionMode: 'full-access' as const }, sessionId: 's1' }]
+  expect(whyNotSend({}, loose, ['claude'])).toContain('without asking: Gig Bot')
   const away = { environmentId: 'e', botId: 'b9', chatSessionId: 'c', computer: 'Server' }
   const remoteMembers = [
     { ...away, joinedAfter: 0, name: 'Far Bot', avatar: null, agent: 'claude' as const }

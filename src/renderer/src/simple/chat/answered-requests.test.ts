@@ -28,6 +28,18 @@ it('forgets only the oldest, once there are very many', async () => {
   expect(mayAnswerRequest('s1', `m${MOST_KEPT}`, 'other')).toBe(false)
 })
 
+it('still counts an answer that can’t be saved, and stops nothing', async () => {
+  const { mayAnswerRequest, noteRequestAnswered } = await opened()
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('QuotaExceededError')
+  })
+  const said = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  expect(() => noteRequestAnswered('s1', 'm1', 'card-1')).not.toThrow()
+  expect(mayAnswerRequest('s1', 'm1', 'card-2')).toBe(false)
+  full.mockRestore()
+  said.mockRestore()
+})
+
 it('starts empty from anything unreadable', async () => {
   localStorage.setItem('simple-shell:answered:v1', '{"not":"a list"')
   const { mayAnswerRequest } = await opened()

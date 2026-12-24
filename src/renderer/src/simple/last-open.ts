@@ -1,3 +1,5 @@
+import { keep } from './keep'
+
 const KEY = 'simple-shell:open:v1'
 
 /** The chat that was open last, so a restart or a trip to Advanced comes back to it. Kept apart from
@@ -6,6 +8,6 @@ export const lastOpen = (): string | null => localStorage.getItem(KEY)
 
 export function rememberOpen(key: string | null): void {
   if (key !== null) {
-    localStorage.setItem(KEY, key)
+    keep(KEY, key)
   }
 }

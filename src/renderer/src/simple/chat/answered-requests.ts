@@ -1,3 +1,5 @@
+import { keep } from '../keep'
+
 // One answer without a press per request, for as long as the window is open: the request's id (with
 // its chat) and the card that used it. Shared by the open chat and the background watcher, so a bot
 // can't answer the same request over and over, each answer waking the bot that asked. A routine
@@ -34,5 +36,5 @@ export function noteRequestAnswered(sessionId: string, messageId: string, cardKe
   for (const oldest of [...answeredRequests.keys()].slice(0, -MOST_KEPT)) {
     answeredRequests.delete(oldest)
   }
-  localStorage.setItem(KEY, JSON.stringify([...answeredRequests]))
+  keep(KEY, JSON.stringify([...answeredRequests]))
 }

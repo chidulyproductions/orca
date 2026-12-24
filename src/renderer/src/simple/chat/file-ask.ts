@@ -46,7 +46,7 @@ const UNSEEN =
   /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]|(?! )\p{Zs}|\p{Mn}{3,}|\\(?=u\{)| {2,}|^ | $/gu
 const spell = (found: string): string =>
   [...found].map((each) => `\\u{${(each.codePointAt(0) ?? 0).toString(16)}}`).join('')
-const plain = (value: string): string =>
+export const plain = (value: string): string =>
   value.replace(UNSEEN, (found) =>
     found.length > 1 && found.startsWith(' ') ? `\\u{20}×${found.length}` : spell(found)
   )

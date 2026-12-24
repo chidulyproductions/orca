@@ -1,3 +1,4 @@
+import { changeRoutine } from './turn-by-chi'
 import { useSyncExternalStore } from 'react'
 
 /** Why a message came back: it never left, or Orca couldn't tell whether it arrived. */
@@ -82,6 +83,13 @@ export function setDraft(key: string, text: string): void {
     returnedLength.delete(key)
   }
   publish(key, { text, unsent: text ? draftOf(key).unsent : null })
+}
+
+/** Starts a change to a routine below what he had begun to write, never in its place. */
+export function draftRoutineChange(key: string, routine: string): void {
+  const begun = draftOf(key).text.trimEnd()
+  const start = changeRoutine(routine)
+  setDraft(key, begun ? `${begun}\n\n${start}` : start)
 }
 
 /** Puts an undelivered message back in the bot's box, ahead of anything typed since. */
