@@ -119,7 +119,7 @@ describe('what stays Chi’s', () => {
       const ownFolders = read(command) ?? undefined
       expect(ownFolders).toBeDefined()
       const card = { id: 'p1', text: 'x', detail: null, buttons: [], ownFolders }
-      return staysChis(card, true, () => null, [])
+      return staysChis(card, true, () => null, [], false)
     }
     expect(stays('mkdir sets')).toBe(false)
     expect(stays('mkdir sets && ls')).toBe(true)

@@ -1,5 +1,7 @@
 // The one door to Orca. Every Orca name simple/ uses comes through here, so an Orca update that
 // renames something breaks this file, not twenty. orca-boundary.test.ts enforces it.
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+
 export { useBots } from '@/lib/bot-catalog'
 export { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 export { cn } from '@/lib/class-names'
@@ -231,3 +233,17 @@ export {
   botGroupRoomTimeline,
   type BotGroupRoomRow
 } from '../../../shared/bots/bot-group-room-order'
+// Orca's browser page with its bar, for what a bot has open.
+export const BrowserPane = lazyWithRetry(
+  () => import('@/components/browser-pane/assemble-chrome/browser-workspace-pane')
+)
+export { DeferredBrowserContent } from '@/components/browser-pane/assemble-chrome/DeferredBrowserContent'
+export { registerBrowserOverlaySlotViewport } from '@/components/browser-pane/host-guest/viewport/browser-page-viewport'
+export { useBrowserGuestPaintRetention } from '@/components/browser-pane/host-guest/retention/browser-guest-paint-retention'
+export { useAnyBrowserPageMountAdmission } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
+export { closeWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-close'
+export type {
+  BrowserPage,
+  BrowserWorkspace
+} from '../../../shared/browser/workspaces/browser-workspace-types'
+export { useTerminalBrowserRetention } from '@/components/terminal/workspace-mounting/use-terminal-browser-retention'

@@ -48,13 +48,18 @@ const shellMayHaveMoved = (journal: readonly AgentJournalRenderItem[]): boolean 
   )
 
 /** A card no-press.ts would answer that stays Chi's all the same, for what only the chat shows.
- *  `own`: the bot's own, not a helper's. `words`: what Chi typed in its turn. */
+ *  `own`: the bot's own, not a helper's. `words`: what Chi typed in its turn. `filesShown`: a web
+ *  page made of files on this Mac is open (`showsOwnFiles`). */
 export function staysChis(
   card: OkCard,
   own: boolean,
   words: () => string | null,
-  journal: readonly AgentJournalRenderItem[]
+  journal: readonly AgentJournalRenderItem[],
+  filesShown: boolean
 ): boolean {
+  if (card.ownFile && filesShown) {
+    return true
+  }
   if (card.todo) {
     // A helper's to-do commands are not the bot's own, like its writes.
     return !own

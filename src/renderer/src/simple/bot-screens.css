@@ -1,0 +1,4 @@
+/* Orca's tools for drawing on a page and pasting it to an agent in Advanced. */
+[data-simple-page] [data-contextual-tour-target='browser-annotation-control'] {
+  display: none;
+}

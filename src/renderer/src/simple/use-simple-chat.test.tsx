@@ -17,7 +17,7 @@ const world = vi.hoisted(() => {
     async (_bot: unknown, _method: string, _params: unknown): Promise<unknown> => ({})
   )
   const bots: { all: unknown[] } = { all: [] }
-  return { chat, home, list, rpc, bots, respond: vi.fn(async () => ({})) }
+  return { chat, home, list, rpc, bots, filesShown: false, respond: vi.fn(async () => ({})) }
 })
 
 vi.mock('./orca', async (original) => ({
@@ -34,6 +34,7 @@ vi.mock('./orca', async (original) => ({
     getSnapshot: () => new Map()
   })
 }))
+vi.mock('./bot-screen', () => ({ useOwnFilesPageOpen: () => world.filesShown }))
 vi.mock('./use-computers', () => ({ useMyDeviceId: () => null, useServerName: () => null }))
 
 afterEach(() => {
@@ -185,6 +186,20 @@ function chatWithNotesWrite(extra: object = {}, file = 'SOUL.md'): void {
 }
 
 const SOUL = { name: 'SOUL.md', isDirectory: false, isSymlink: false }
+
+it('leaves a file to Chi while a page made of files on this Mac is open, until it is closed', async () => {
+  world.home.at = { folderPath: HOME }
+  world.list.mockResolvedValue([SOUL])
+  chatWithNotesWrite()
+  world.filesShown = true
+  const { result, rerender } = renderHook(() => useSimpleChat(bot, 'page-open'))
+  await act(async () => undefined)
+  expect(world.respond).not.toHaveBeenCalled()
+  expect(result.current.cards).toHaveLength(1)
+  world.filesShown = false
+  rerender()
+  await waitFor(() => expect(world.respond).toHaveBeenCalledTimes(1))
+})
 
 it('answers a write to the bot’s own notes once, with no card, in anyone’s turn', async () => {
   world.home.at = { folderPath: HOME }

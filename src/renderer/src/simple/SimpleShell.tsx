@@ -9,12 +9,14 @@ import {
   useBotGroups,
   useBots,
   useHasBot,
+  useTerminalBrowserRetention,
   type BotGroup,
   type ExecutionHostId
 } from './orca'
 import { BackgroundOk } from './BackgroundOk'
 import { BotCard } from './BotCard'
 import { BotIcon } from './BotIcon'
+import { BotPages, BotScreen } from './BotScreens'
 import { OwnWindow } from './OwnWindow'
 import {
   closeOwnWindow,
@@ -136,6 +138,8 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
     showMainWindow()
   }
   useNotificationPress(bots, select, groups)
+  // Frees web pages the bots left open and nobody uses, as Orca's own window does.
+  useTerminalBrowserRetention()
   const computers = useComputers()
   const onAdd = (hostId: ExecutionHostId): void => {
     add(
@@ -175,7 +179,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
     readBotHostListFailed(LOCAL_EXECUTION_HOST_ID)
   )
   return (
-    <div className="flex h-full w-full" data-simple-shell>
+    <div className="relative flex h-full w-full overflow-clip" data-simple-shell>
       <aside
         className={cn(
           'flex shrink-0 flex-col border-r bg-sidebar',
@@ -255,17 +259,20 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           </div>
         </main>
       ) : selected && selectedKey !== null ? (
-        <SimpleChat
-          key={selectedKey}
-          bot={selected}
-          color={colorOf(selectedKey)}
-          onOpenCard={() => setCard({ open: true, focusName: false })}
-          onSelectBot={select}
-          find={find?.key === selectedKey ? find : null}
-          onFindAnswered={findAnswered}
-          ownWindow={false}
-          moveWindow={() => moveOut(selectedKey)}
-        />
+        <>
+          <SimpleChat
+            key={selectedKey}
+            bot={selected}
+            color={colorOf(selectedKey)}
+            onOpenCard={() => setCard({ open: true, focusName: false })}
+            onSelectBot={select}
+            find={find?.key === selectedKey ? find : null}
+            onFindAnswered={findAnswered}
+            ownWindow={false}
+            moveWindow={() => moveOut(selectedKey)}
+          />
+          <BotScreen bot={selected} />
+        </>
       ) : listFailed ? (
         <main className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
           {COULDNT_LOAD}
@@ -320,6 +327,10 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
             </OwnWindow>
           )
         )
+      })}
+      {bots.map((b) => {
+        const key = botRefKey(b)
+        return <BotPages key={key} bot={b} onScreen={key === selectedKey && !ownWindows.has(key)} />
       })}
       {/* The open chat answers for its own bot; mounting both would answer one card twice. */}
       {bots

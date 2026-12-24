@@ -12,6 +12,7 @@ import {
   type Bot,
   type StructuredPromptItem
 } from './orca'
+import { useOwnFilesPageOpen } from './bot-screen'
 import { currentBrain } from './brains'
 import {
   linkedText,
@@ -25,7 +26,8 @@ import { alwaysFor, asksFirst, byChisRules, type AlwaysAllow } from './chat/bot-
 import { freeBrainStop, refusedSend, type FreeStop } from './chat/free-limit'
 import { isThisBot, mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
 import { noPressAnswer } from './chat/no-press'
-import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
+import { okCardOf, type MailNames, type OkCard } from './chat/ok-cards'
+import { runningTools } from './chat/running-tools'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
 import { approvalTurnWords, offerTurnReader } from './chat/turn-by-chi'
 import { whileWorking, type WhileWorking } from './chat/while-working'
@@ -127,7 +129,6 @@ export function useSimpleChat(
   const botHome = ownHome?.folderPath ?? null
   const notesHome = bot.agent === 'claude' ? botHome : null
   const received = useMemo(() => receivedBotMail(messages), [messages])
-  // The bot's own running tool calls (sub-agents' left out): what an OpenCode approval is for.
   const journal = chat.liveJournalItems
   const submissions = chat.submissions
   // Nothing is answered for Chi from a chat that is still loading or catching up: who opened the
@@ -135,15 +136,10 @@ export function useSimpleChat(
   const caughtUp = historyLoaded && chat.readCurrent
   const here = useThisWindow(bot)
   const rulesKey = botRefKey(bot)
+  const filesShown = useOwnFilesPageOpen()
   const rules = rulesFor(useSimplePrefsState(), rulesKey)
   const cards = useMemo(() => {
-    const tools: RunningTool[] = journal.flatMap((item) =>
-      item.body.kind === 'tool-call' &&
-      item.body.state === 'running' &&
-      agentJournalItemSubagentId(item) === null
-        ? [{ name: item.body.name, input: item.body.input }]
-        : []
-    )
+    const tools = runningTools(journal)
     const who = { self: { id: bot.id, hostId: bot.hostId }, bots }
     const names: MailNames = {
       recipient: (to) => mailRecipient(to, who)?.name ?? null,
@@ -174,7 +170,7 @@ export function useSimpleChat(
       )
       const once = onceFor(card, prompt)
       const used = once !== null && !mayAnswerRequest(sessionId, once, key)
-      const goes = flowsWith !== null && !used && !staysChis(card, own, words, journal)
+      const goes = flowsWith !== null && !used && !staysChis(card, own, words, journal, filesShown)
       const always = alwaysFor(prompt, card, home)
       const answer = asksAll
         ? null
@@ -196,7 +192,8 @@ export function useSimpleChat(
     botHome,
     notesHome,
     rules,
-    asksAll
+    asksAll,
+    filesShown
   ])
   // What needs no press is answered once, here. One that didn't go (refused, failed, or still
   // waiting after a while) comes back as an ordinary card, so nothing is ever stuck behind a card
