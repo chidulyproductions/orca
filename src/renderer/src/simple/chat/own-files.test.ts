@@ -98,6 +98,30 @@ describe('readOwnFileWrite', () => {
     }
   })
 
+  // Saved without a word, then run by an OK for something harmless ("npm test").
+  it('asks about code and settings, wherever they sit', () => {
+    for (const name of [
+      'package.json',
+      'sub/package.json',
+      'orca.yaml',
+      'mcp.json',
+      'settings.json',
+      'lefthook.yml',
+      'vite.config.ts',
+      'conftest.py',
+      'setup.py',
+      'pyproject.toml',
+      'scripts/build.sh',
+      'go.command',
+      'node_modules/x/index.js',
+      'requirements.txt',
+      'sub/CMakeLists.txt',
+      'songs.txt.sh'
+    ]) {
+      expect(read(`${HOME}/${name}`), name).toBeNull()
+    }
+  })
+
   it('never follows a path out of the home or around a protected file', () => {
     for (const path of [
       `${HOME}/memory/../AGENTS.md`,

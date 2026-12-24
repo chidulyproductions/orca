@@ -29623,7 +29623,7 @@
     },
     "row": {
       "deleteTitle": "Delete {{name}}?",
-      "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",
+      "deleteDescription": "Its routines are deleted and its chat leaves the list. Its folder stays at {{path}}, with its soul and memory.",
       "deleteConfirm": "Delete bot",
       "rename": "Rename",
       "resume": "Resume bot",

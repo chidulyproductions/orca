@@ -102,12 +102,38 @@ export function routineWords(routine: BotRoutine): { text: string; summary?: str
   return { text: 'Wants to set a one-time reminder', summary: `${name}\n\n${time}\n\n${prompt}` }
 }
 
-const ABOUT_A_ROUTINE =
-  /\b(?:routines?|remind(?:ers?)?|schedules?|scheduled|recurring|automat\w*|every|each|hourly|daily|nightly|weekly|weekdays?|weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|mornings?|evenings?)\b/i
+const WEEKDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day'
+const OFTEN = '(?:hourly|daily|nightly|weekly)'
+const ROUTINE_ASKED: readonly RegExp[] = [
+  // "every morning", "each Friday", "every other week", "every 2 hours"; not "every page".
+  new RegExp(
+    `\\b(?:every|each) (?:single |other |\\d+ )?(?:hour|day|morning|afternoon|evening|night|week|weekday|weekend|month|${WEEKDAY})s?\\b`,
+    'i'
+  ),
+  new RegExp(`\\b(?:on|in the) (?:${WEEKDAY}s|weekdays|weekends|mornings|evenings)\\b`, 'i'),
+  // "check it daily", "weekly at 9"; not "read the daily news".
+  new RegExp(`\\b${OFTEN}(?=\\s*(?:$|[.,;!?\\n]| at \\d| on ))`, 'i'),
+  /\b(?:set up|make|create|add|start|give me|i need|i want)(?: me)?(?: an?| another| the)? (?:[\w-]+ )?(?:routine|automation)\b/i,
+  // "send me a daily summary"; "make a daily set list" may be one list, so it asks.
+  new RegExp(`\\b(?:send|give|remind) me (?:an? )?${OFTEN}\\b`, 'i')
+]
+const REFUSED = /\b(?:don['’]?t|do not|never|without|cancel|remove|delete)\b/i
 
-/** Whether Chi's own words could be asking for a routine at all. Anything he types starts a turn of
- *  his, so without this a page he asked a bot to read could have one set up in his name. */
-export const asksForRoutine = (words: string): boolean => ABOUT_A_ROUTINE.test(words)
+// A question about what repeats ("what gigs do I have on weekends?") asks for no routine; one that
+// asks the bot to do it ("can you check it every day?") does.
+const ONLY_A_QUESTION = /^(?!(?:can|could|would|will|please)\b).*\?$/i
+const sentences = (words: string): string[] =>
+  words.split(/(?<=[.!?])\s+|\n+/).map((sentence) => sentence.trim())
+
+/** Whether Chi's own words ask for something that repeats. Anything he types starts a turn of his,
+ *  so without this a page he asked a bot to read could have a routine set up in his name. "Good
+ *  morning" or "check my schedule" is no such ask; anything in doubt only costs him a card. */
+export const asksForRoutine = (words: string): boolean =>
+  !REFUSED.test(words) &&
+  sentences(words).some(
+    (sentence) =>
+      !ONLY_A_QUESTION.test(sentence) && ROUTINE_ASKED.some((asked) => asked.test(sentence))
+  )
 
 const DAY = '(?:tomorrow|tonight|later|(?:mon|tues|wednes|thurs|fri|satur|sun)day)'
 const REMINDER_ASKED: readonly RegExp[] = [
@@ -119,9 +145,8 @@ const REMINDER_ASKED: readonly RegExp[] = [
     'i'
   )
 ]
-const REMINDER_REFUSED = /\b(?:don['’]?t|do not|never|without|cancel|remove|delete)\b/i
 
 /** The same for a one-time reminder, and much narrower: it runs unseen later, so his words must ask
  *  for one outright. Anything else in doubt only costs him a card. */
 export const asksForReminder = (words: string): boolean =>
-  !REMINDER_REFUSED.test(words) && REMINDER_ASKED.some((asked) => asked.test(words))
+  !REFUSED.test(words) && REMINDER_ASKED.some((asked) => asked.test(words))

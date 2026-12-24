@@ -47,10 +47,20 @@ export const plainName = (name: string): boolean =>
   !UNSAFE_IN_NAME.test(name) &&
   !RULES_NAMES.has(name.normalize('NFKD').toLowerCase())
 
-// A file needs an ordinary ending. Names without one are rarely a bot's work, and some mean
-// something to other programs: git takes a folder holding HEAD and config for a repository, and
-// runs what that config says.
-const HAS_ENDING = /[^.]\.[A-Za-z0-9]{1,10}$/
+// Only endings that are words, lists or a page to look at. Anything a program reads as code or
+// settings by its name (package.json, conftest.py, a build script) would run later behind an OK for
+// something harmless, like "npm test". Such names can't all be listed, so what isn't here asks.
+const PLAIN_ENDING =
+  /[^.]\.(?:md|markdown|txt|rtf|csv|tsv|html?|css|svg|ics|vcf|srt|vtt|lrc|log|m3u8?|cue)$/i
+// Words by their ending, but a build tool runs or obeys them.
+const TOOL_FILES: ReadonlySet<string> = new Set([
+  'cmakelists.txt',
+  'requirements.txt',
+  'constraints.txt'
+])
+const isPlainFile = (file: string): boolean =>
+  PLAIN_ENDING.test(file) &&
+  !TOOL_FILES.has((file.split('/').at(-1) ?? '').normalize('NFKD').toLowerCase())
 
 /** The file in the bot's own folder a Claude approval would create or change, or null when it is
  *  anything else or the window can't be sure (design §4, "Ordinary work without asking"). Read from
@@ -87,5 +97,5 @@ export function readOwnFileWrite(
     return null
   }
   const file = path.slice(root.length + 1)
-  return HAS_ENDING.test(file) && file.split('/').every(plainName) ? { path, file } : null
+  return isPlainFile(file) && file.split('/').every(plainName) ? { path, file } : null
 }
