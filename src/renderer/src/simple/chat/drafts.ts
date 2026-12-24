@@ -2,6 +2,11 @@ import { useSyncExternalStore } from 'react'
 
 /** Why a message came back: it never left, or Orca couldn't tell whether it arrived. */
 export type Unsent = 'returned' | 'unconfirmed'
+export const UNSENT: Record<Unsent, string> = {
+  returned: 'Not sent. Press Enter to try again.',
+  unconfirmed:
+    'This may not have arrived. If it doesn’t show in the chat above, press Enter to send it again.'
+}
 export type Draft = { text: string; unsent: Unsent | null }
 
 const EMPTY: Draft = { text: '', unsent: null }

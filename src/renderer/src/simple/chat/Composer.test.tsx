@@ -4,6 +4,7 @@ import { createRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Composer } from './Composer'
 import { setDraft } from './drafts'
+import type { AttachControl } from './use-attach'
 
 vi.mock('../orca', () => ({
   cn: (...names: unknown[]) => names.filter(Boolean).join(' '),
@@ -19,7 +20,19 @@ afterEach(() => {
   setDraft('b1', '')
 })
 
-function show(working: { stopping: boolean } | null): HTMLTextAreaElement {
+const files = {
+  files: [{ path: '/x/set list.pdf', picture: false }],
+  busy: false,
+  problem: null,
+  pick: vi.fn(),
+  onPaste: vi.fn(),
+  remove: vi.fn()
+}
+
+function show(
+  working: { stopping: boolean } | null,
+  attach: AttachControl | null = null
+): HTMLTextAreaElement {
   render(
     <Composer
       boxRef={createRef()}
@@ -29,6 +42,7 @@ function show(working: { stopping: boolean } | null): HTMLTextAreaElement {
       offline={null}
       send={send}
       stop={working && { ...working, press: stop }}
+      attach={attach}
     />
   )
   return screen.getByPlaceholderText<HTMLTextAreaElement>('Message Maker…')
@@ -75,4 +89,28 @@ it('takes “stop now” as the button while the bot is working, and as words wh
   type(show(null), 'stop')
   expect(send).toHaveBeenLastCalledWith('stop')
   expect(stop).toHaveBeenCalledTimes(1)
+})
+
+it('sends files without words, and never takes “stop” with a file for the button', () => {
+  const box = show({ stopping: false }, files)
+  expect(screen.getByText('set list.pdf')).toBeTruthy()
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(send).toHaveBeenLastCalledWith('')
+  type(box, 'stop')
+  expect(send).toHaveBeenLastCalledWith('stop')
+  expect(stop).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Remove set list.pdf' }))
+  expect(files.remove).toHaveBeenCalledWith('/x/set list.pdf')
+  fireEvent.click(screen.getByRole('button', { name: 'Attach files' }))
+  expect(files.pick).toHaveBeenCalledTimes(1)
+})
+
+it('waits for a picture that is still being saved', () => {
+  type(show(null, { ...files, busy: true }), 'Look')
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('has no attach button for a bot that can’t be given files', () => {
+  show(null)
+  expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull()
 })

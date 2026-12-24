@@ -222,6 +222,24 @@ describe('simplifyChat', () => {
     ])
   })
 
+  it('draws what went with Chi’s message apart from his words', () => {
+    const picture = { type: 'image-ref', path: '/x/room.png' }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; simplifyChat reads only these fields of a block.
+    const blocks = [text('Read this\n\n@"/x/set list.pdf"'), picture] as Parameters<typeof msg>[1]
+    expect(simplifyChat([msg('user', blocks, { id: 'u' })], idle)).toEqual([
+      {
+        kind: 'from-me',
+        id: 'u',
+        text: 'Read this',
+        pictures: ['/x/room.png'],
+        files: ['/x/set list.pdf']
+      }
+    ])
+    expect(simplifyChat([msg('user', blocks.slice(1), { id: 'u' })], idle)).toEqual([
+      { kind: 'from-me', id: 'u', text: '', pictures: ['/x/room.png'] }
+    ])
+  })
+
   describe('bot-create offers', () => {
     const offer = junk<BotCreateOfferRecord>({ offerId: 'o1', proposal: { name: 'Gig Bot' } })
     const offerLine = text('OFFER')

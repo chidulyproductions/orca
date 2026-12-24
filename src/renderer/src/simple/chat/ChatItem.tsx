@@ -1,5 +1,6 @@
 import { BotItemMarkdown, type Bot } from '../orca'
 import { LiveFace } from '../LiveFace'
+import { SentFiles } from './AttachedFiles'
 import { ConnectGoogleCard } from './ConnectGoogleCard'
 import { ImportPlanCard } from './ImportPlanCard'
 import { MakeBotCard } from './MakeBotCard'
@@ -33,11 +34,18 @@ export function ChatItem({
   switch (item.kind) {
     case 'from-me':
       return (
-        <MyMessage
-          text={item.text}
-          color={color}
-          note={item.unsent ? `Not sent: ${bot.name} never got this.` : undefined}
-        />
+        <>
+          {(item.pictures || item.files) && (
+            <SentFiles bot={bot} pictures={item.pictures ?? []} files={item.files ?? []} />
+          )}
+          {(item.text || item.unsent) && (
+            <MyMessage
+              text={item.text}
+              color={color}
+              note={item.unsent ? `Not sent: ${bot.name} never got this.` : undefined}
+            />
+          )}
+        </>
       )
     case 'from-bot':
       return (

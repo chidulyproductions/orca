@@ -36,13 +36,19 @@ function stampedHere(typedBy: TypedBy, here: ThisWindow): boolean {
 // agent's words can sit in it under this Mac's.
 const JOINED_QUEUE = /^Queued #1(?: \(from [^\n]*\))?(?:\n|$)/
 
-const wordsOf = ({ body }: Row): string =>
+const textOf = ({ body }: Row): string =>
   body.kind === 'message'
     ? body.blocks
         .flatMap((block) => (block.type === 'text' ? [block.text.trim()] : []))
         .filter(Boolean)
         .join('\n\n')
     : ''
+
+// The names of attached files are nobody's words, and could say anything. The window puts them last,
+// so all from the first one on is left out: Orca's own reading of them misses folders, names with no
+// ending and any after a stray backtick. Losing words typed after a path only means a card shows.
+const FIRST_FILE = /@(?:["']|[^\s@]*[\\/])/
+const wordsOf = (row: Row): string => (textOf(row).split(FIRST_FILE, 1)[0] ?? '').trim()
 
 /** A message typed in this window. A positive mark, never the absence of others: a paired phone,
  *  another agent, a routine, a relayed message and Orca's own notices all read false. The window's
@@ -61,7 +67,7 @@ function typedHere(row: Row, here: ThisWindow): boolean {
   ) {
     return false
   }
-  const text = wordsOf(row)
+  const text = textOf(row)
   return readHandover(text) === null && !JOINED_QUEUE.test(text)
 }
 
@@ -127,7 +133,9 @@ function chisWords(
     return null
   }
   const said = [opener, ...roots.filter((row) => steeredWords(row, turnId))]
-  return said.every((row) => typedHere(row, here)) ? said.map(wordsOf).join('\n') : null
+  const words = said.map(wordsOf).join('\n').trim()
+  // Files sent without a word ask for nothing, so what stands in them can't pass for Chi's asking.
+  return words !== '' && said.every((row) => typedHere(row, here)) ? words : null
 }
 
 /** What Chi typed in the turn an approval belongs to, when that turn is his; else null. The approval

@@ -16,12 +16,20 @@ import {
 import { botMailText } from './bot-mail-text'
 import { readHandover } from './finish-on-claude'
 import { notesLines } from './notes-lines'
+import { readAttached } from './attached'
 import { startsAfresh } from './time-marks'
 import type { OfferTurn } from './turn-by-chi'
 
 export type SimpleChatItem =
-  /** `unsent`: the bot's computer took it, then refused it, so the bot never had it. */
-  | { kind: 'from-me'; id: string; text: string; unsent?: true }
+  /** `pictures`, `files`: the paths of what went with it. `unsent`: the bot's computer took it, then refused it, so the bot never had it. */
+  | {
+      kind: 'from-me'
+      id: string
+      text: string
+      unsent?: true
+      pictures?: string[]
+      files?: string[]
+    }
   /** `until`: when its last words were said, once several messages are joined in it. */
   | { kind: 'from-bot'; id: string; text: string; until?: number }
   /** A bot's offer to make a new bot. `askedByChi`: it came out of a turn Chi's own message started.
@@ -246,15 +254,19 @@ export function simplifyChat(
       }
     } else if (typedByChi(m)) {
       const t = words(m, hasCard)
+      const pictures = m.blocks.flatMap((b) => (b.type === 'image-ref' && b.path ? [b.path] : []))
       const handover = readHandover(t)
       if (handover) {
         const to = handover.toBrain ? { toBrain: handover.toBrain } : {}
         items.push({ kind: 'handover', id: m.id, fromBrain: handover.fromBrain, ...to })
-      } else if (t) {
+      } else if (t || pictures.length > 0) {
+        const { text, paths } = readAttached(t)
         items.push({
           kind: 'from-me',
           id: m.id,
-          text: t,
+          text,
+          ...(pictures.length > 0 ? { pictures } : {}),
+          ...(paths.length > 0 ? { files: paths } : {}),
           ...(m.unsent ? { unsent: true as const } : {})
         })
       }

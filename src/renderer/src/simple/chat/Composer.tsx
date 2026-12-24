@@ -3,13 +3,9 @@ import { computerName, offlineText } from '../computers'
 import { cn, connectRuntimeHostAndReloadProjects } from '../orca'
 import { reportSimpleError } from '../report-error'
 import type { Offline } from '../use-computers'
-import { setDraft, useDraft } from './drafts'
-
-const UNSENT = {
-  returned: 'Not sent. Press Enter to try again.',
-  unconfirmed:
-    'This may not have arrived. If it doesn’t show in the chat above, press Enter to send it again.'
-}
+import { AttachedFiles } from './AttachedFiles'
+import { setDraft, UNSENT, useDraft } from './drafts'
+import type { AttachControl } from './use-attach'
 
 // These words alone mean the button, not a message: the bot would only read it once it had finished.
 const STOP_WORDS = /^(?:please )?stop(?: now| it| that| please)?[.!]*$/i
@@ -25,7 +21,8 @@ export function Composer({
   serverName,
   offline,
   send,
-  stop
+  stop,
+  attach
 }: {
   boxRef: RefObject<HTMLTextAreaElement | null>
   draftKey: string
@@ -35,6 +32,8 @@ export function Composer({
   /** False when Orca wouldn't take it. */
   send: (text: string) => boolean
   stop: StopControl | null
+  /** Null when this bot can't be given files. */
+  attach: AttachControl | null
 }): React.JSX.Element {
   const draft = useDraft(draftKey)
   const [refused, setRefused] = useState(false)
@@ -44,10 +43,12 @@ export function Composer({
     }
   }
   const submit = (): void => {
-    if (!draft.text.trim()) {
+    const withFiles = attach !== null && attach.files.length > 0
+    // While a picture is still being saved it would be left behind.
+    if ((!draft.text.trim() && !withFiles) || attach?.busy) {
       return
     }
-    if (stop && STOP_WORDS.test(draft.text.trim())) {
+    if (stop && !withFiles && STOP_WORDS.test(draft.text.trim())) {
       setDraft(draftKey, '')
       pressStop()
       return
@@ -71,11 +72,30 @@ export function Composer({
           waiting={!!draft.text}
         />
       )}
+      {attach && (
+        <div className="mx-auto max-w-[720px]">
+          <AttachedFiles files={attach.files} onRemove={attach.remove} />
+        </div>
+      )}
       <div className="relative mx-auto max-w-[720px]">
+        {attach && (
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={attach.pick}
+            aria-label="Attach files"
+            title="Attach files (or paste, or drop them here)"
+            className="absolute bottom-3 left-3 flex size-8 items-center justify-center rounded-full border text-lg leading-none hover:bg-accent"
+            data-simple-attach
+          >
+            +
+          </button>
+        )}
         <textarea
           ref={boxRef}
           value={draft.text}
           onChange={(e) => setDraft(draftKey, e.target.value)}
+          onPaste={attach?.onPaste}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) {
               return
@@ -91,7 +111,8 @@ export function Composer({
           placeholder={`Message ${botName}…`}
           className={cn(
             'block w-full resize-none rounded-2xl border bg-background px-4 py-3 text-[15px] outline-none focus:ring-2 focus:ring-ring',
-            stop && 'pr-14'
+            stop && 'pr-14',
+            attach && 'pl-14'
           )}
         />
         {stop && (
@@ -110,6 +131,11 @@ export function Composer({
           </button>
         )}
       </div>
+      {(attach?.busy || attach?.problem) && (
+        <div role="status" className="mx-auto mt-1 max-w-[720px] text-xs text-muted-foreground">
+          {attach.busy ? 'Getting your file ready…' : attach.problem}
+        </div>
+      )}
       {why && !offline && (
         <div role="alert" className="mx-auto mt-1 max-w-[720px] text-xs text-destructive">
           {UNSENT[why]}

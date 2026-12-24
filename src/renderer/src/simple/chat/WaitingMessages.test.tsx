@@ -11,8 +11,8 @@ it('lets Chi give a waiting message to the bot now, or take it back', () => {
   render(
     <WaitingMessages
       waiting={[
-        { id: 'a', text: 'Make it shorter', held: false, busy: false },
-        { id: 'b', text: 'Then stop', held: true, busy: true }
+        { id: 'a', text: 'Make it shorter', files: 0, held: false, busy: false },
+        { id: 'b', text: 'Then stop', files: 0, held: true, busy: true }
       ]}
       botName="Maker"
       color="#ef4444"
@@ -35,7 +35,7 @@ it('sends nothing while nothing may be sent, and says when sending stops the wor
   const show = (sendNow: (() => void) | null, held: boolean): void => {
     render(
       <WaitingMessages
-        waiting={[{ id: 'a', text: 'x', held, busy: false }]}
+        waiting={[{ id: 'a', text: 'x', files: 0, held, busy: false }]}
         botName="Maker"
         color="#ef4444"
         sendNow={sendNow}

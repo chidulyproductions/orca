@@ -27,7 +27,9 @@ export function WaitingMessages({
         <div key={w.id} data-simple-waiting>
           <MyMessage
             color={color}
-            text={w.text}
+            text={[w.text, w.files > 0 && `📎 ${w.files === 1 ? '1 file' : `${w.files} files`}`]
+              .filter(Boolean)
+              .join('\n')}
             note={w.held ? `Not given to ${botName} yet` : `Waiting for ${botName} to finish`}
           />
           <div className="mt-1 flex justify-end gap-3">

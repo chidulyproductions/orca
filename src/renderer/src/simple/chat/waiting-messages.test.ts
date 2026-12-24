@@ -25,3 +25,16 @@ describe('waitingMessages', () => {
     expect(waitingMessages([mail, run])).toEqual([])
   })
 })
+
+it('shows a message that is only a picture, and counts files without showing their paths', () => {
+  const look = {
+    ...card('p', 'turn'),
+    text: '',
+    images: [{ type: 'image-ref' as const, path: '/x/a.png' }]
+  }
+  const file = { ...card('f', 'turn'), text: 'Read this\n\n@"/x/set list.pdf"' }
+  expect(waitingMessages([look, file]).map(({ text, files }) => ({ text, files }))).toEqual([
+    { text: '', files: 1 },
+    { text: 'Read this', files: 1 }
+  ])
+})

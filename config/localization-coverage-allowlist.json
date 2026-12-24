@@ -1,5 +1,13 @@
 [
   {
+    "filePath": "src/renderer/src/simple/chat/attached.ts",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
+    "filePath": "src/renderer/src/simple/chat/AttachedFiles.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
     "filePath": "src/renderer/src/simple/chat/OlderNote.tsx",
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },

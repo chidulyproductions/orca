@@ -22,6 +22,8 @@ import { ChatItem } from './ChatItem'
 import { ChatMark } from './ChatMark'
 import { Composer } from './Composer'
 import { WaitingMessages } from './WaitingMessages'
+import { sendWithFiles } from './send-message'
+import { useAttach } from './use-attach'
 import { useLastLooked } from './last-looked'
 import { chatMarks } from './time-marks'
 import { giveBack, setDraft, type Unsent } from './drafts'
@@ -254,6 +256,7 @@ function SimpleChatSession({
     newestOf({ items: chat.items, routines: routineCardsShown.map((card) => card.id) })
   )
   const room = useRef<HTMLDivElement>(null)
+  const { attach, dropRef } = useAttach(bot, botKey, sessionId, room)
   const find = useFindBar({
     rootRef: room,
     boxRef: scrollBox,
@@ -276,7 +279,7 @@ function SimpleChatSession({
   // A card the bot is stopped on is announced for as long as the reader is away from the bottom.
   const stoppedOnYou = chat.cards.length > 0 || showLimit
   const submit = (text: string): boolean => {
-    const taken = sendOrGiveBack(text)
+    const taken = asksFirst && sendWithFiles(botKey, text, chat)
     if (taken) {
       setSentHere(true)
       // A message just sent is always brought into view.
@@ -288,7 +291,7 @@ function SimpleChatSession({
     <NativeChatBotKickoffContext.Provider value={kickoff}>
       <div
         className="flex min-h-0 flex-1 flex-col outline-none"
-        ref={room}
+        ref={dropRef}
         // The message box is in here too: Esc closes the find bar before it can stop the bot. And a
         // click on the talk keeps the keyboard here, or Esc would reach nothing.
         tabIndex={-1}
@@ -421,6 +424,7 @@ function SimpleChatSession({
           offline={offline}
           send={submit}
           stop={offline ? null : chat.stop}
+          attach={attach}
         />
       </div>
     </NativeChatBotKickoffContext.Provider>

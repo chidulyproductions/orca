@@ -36,7 +36,7 @@ import { readSimplePrefs, updateSimplePrefs, useSimplePrefsState } from './simpl
 import { useChatSummary } from './use-chat-summary'
 import { useServerName } from './use-computers'
 import { useThisWindow } from './use-this-window'
-import type { Unsent } from './chat/drafts'
+import { messageSender, type SendMessage } from './chat/send-message'
 import { pagingOf, type Paging } from './chat/older-messages'
 
 // A card the window answered itself that is still there after this long is shown to Chi after all.
@@ -69,10 +69,8 @@ export function useSimpleChat(
     /** Set when this card's exact command may be allowed for good. */
     always: AlwaysAllow | null
   }[]
-  /** False when Orca wouldn't take the message. `onUnsent` is called later, up to 30 s on, when one
-   *  it took didn't arrive or may not have: the words are the caller's to keep, since Orca would
-   *  otherwise put them in the Advanced window's own box, where Chi can't see them. */
-  send: (text: string, onUnsent: (why: Unsent) => void) => boolean
+  send: SendMessage
+  seesPictures: boolean
   answer: (prompt: StructuredPromptItem, optionId: string) => void
   /** Allows a card's exact command now, and for this bot from now on. */
   allowAlways: (prompt: StructuredPromptItem) => void
@@ -320,15 +318,7 @@ export function useSimpleChat(
     historyLoaded,
     caughtUp,
     cards: shown,
-    send: (text, onUnsent) =>
-      chat.send(text, [], {
-        callerKeepsText: true,
-        onSettled: (outcome) => {
-          if (outcome === 'returned' || outcome === 'unconfirmed') {
-            onUnsent(outcome)
-          }
-        }
-      }) !== false,
+    ...messageSender(chat),
     holds: hold.holds,
     limit: hit && brain ? { brainLabel: brain.label } : null,
     lastTurnByChi,

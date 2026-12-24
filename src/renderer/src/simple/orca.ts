@@ -141,3 +141,14 @@ export {
   nativeChatFindGeometry,
   nativeChatFindScrollDelta
 } from '@/components/native-chat/viewport/find/native-chat-find-visibility'
+export { attachConvertingImages } from '@/components/native-chat/attachments/intake/native-chat-image-conversion'
+export { formatNativeChatFileReference } from '../../../shared/native-chat/input/composer/agent-image-paste'
+export { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+export { nativeChatAttachmentDisplay } from '../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+export { saveNativeChatClipboardImage } from '@/components/native-chat/paste/native-chat-clipboard-image-save'
+export {
+  createOsFileDropSequence,
+  useOsFileDropOwner
+} from '@/lib/files/drop/use-os-file-drop-owner'
+export { NativeChatImageAttachments } from '@/components/native-chat/media/images/NativeChatImageAttachments'
+export { clipboardEventCopiedFilePaths } from '@/components/native-chat/paste/native-chat-clipboard-payload'

@@ -5,7 +5,12 @@ import {
   type AgentJournalSubmission
 } from '../orca'
 import { handoverMessage } from './finish-on-claude'
-import { approvalTurnByChi, offerTurnReader, type ThisWindow } from './turn-by-chi'
+import {
+  approvalTurnByChi,
+  approvalTurnWords,
+  offerTurnReader,
+  type ThisWindow
+} from './turn-by-chi'
 
 type Row = AgentJournalRenderItem
 let sequence = 0
@@ -159,6 +164,32 @@ describe('approvalTurnByChi', () => {
     const handover = typed('u1', {}, text ?? '')
     expect(text).not.toBeNull()
     expect(byChi(approval('t1'), [handover, turn('t1', 'u1')], [])).toBe(false)
+  })
+
+  it('never reads the name of an attached file as Chi’s words', () => {
+    const text = 'Read this\n\n@"/x/remind me at 9 to pay.pdf"'
+    const journal = [typed('u1', {}, text), turn('t1', 'u1')]
+    expect(approvalTurnWords(approval('t1'), journal, [], { on: 'this-mac' })).toBe('Read this')
+  })
+
+  it.each([
+    ['a file with no ending', '@"/x/remind me at 9 to pay"'],
+    ['a folder', '@/x/remind-me-at-9/'],
+    ['a name from nowhere in particular (it set a reminder live)', '@"../x/remind me at 9"'],
+    ['the same without quotes', '@x/remind-me-at-9'],
+    ['a name with both quotes', `@"/x/it's \\"5\\" remind me at 9"`],
+    ['a name with a line break', '@"/x/a\nremind me at 9"']
+  ])('never reads %s as Chi’s words, nor after a stray backtick', (_what, name) => {
+    for (const said of ['Read this', 'What does ` do?', '```\nRead this']) {
+      const journal = [typed('u1', {}, `${said}\n\n${name}`), turn('t1', 'u1')]
+      const words = approvalTurnWords(approval('t1'), journal, [], { on: 'this-mac' })
+      expect(words).toBe(said)
+    }
+  })
+
+  it('counts files sent without a word as nobody asking', () => {
+    const journal = [typed('u1', {}, '@/x/plan.pdf'), turn('t1', 'u1')]
+    expect(byChi(approval('t1'), journal, [])).toBe(false)
   })
 
   it('ignores a sub-agent’s rows', () => {
