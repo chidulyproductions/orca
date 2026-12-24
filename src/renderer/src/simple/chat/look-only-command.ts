@@ -4,6 +4,14 @@ import { orcaCommandWords } from './orca-command'
  *  nothing out. (The list of bots also asks each paired computer for its bots.) */
 export type LookOnly = 'bots' | 'chats' | 'routines' | 'projects'
 
+// Worded from the command itself, never from the bot's description of it.
+export const LOOK_TEXT: Record<LookOnly, string> = {
+  bots: 'Wants to see your list of bots',
+  chats: 'Wants to see its own list of chats',
+  routines: 'Wants to see your list of routines',
+  projects: 'Wants to see your list of projects'
+}
+
 // Each list's exact words, then the only flags it may carry. Left out on purpose, so a command
 // using them still asks: --json (prints the whole record: other bots' routine prompts, a project's
 // hook scripts), --pairing-code / --environment (another Orca), `bot chats --bot` (another bot's

@@ -1,13 +1,14 @@
-import type { StructuredPromptItem } from '../orca'
+import type { AgentJournalQuestion, StructuredPromptItem } from '../orca'
 import { readBotMailCommand, type BotMailCommand } from './bot-mail-command'
 import { readBotOfferCommand, type BotOfferCommand } from './bot-offer-command'
 import { freeFileAsk, readFileAsk, type FileAsk } from './file-ask'
-import { readLookOnlyCommand, type LookOnly } from './look-only-command'
+import { LOOK_TEXT, readLookOnlyCommand, type LookOnly } from './look-only-command'
 import { readBotRoutineCommand, routineWords, type BotRoutine } from './bot-routine-command'
 import { readBotTodoCommand, todoText, type BotTodo } from './bot-todo-command'
 import { isNotesSearch } from './notes-search-command'
 import { readOwnFileWrite } from './own-files'
 import { readOwnFolderCommand, type OwnFolders } from './own-folder-command'
+import { askedQuestions } from './question-picks'
 
 export type OkButton = { optionId: string; label: string; primary: boolean }
 export type OkCard = {
@@ -18,6 +19,8 @@ export type OkCard = {
   /** Why Claude's own program asked about a file, when it said (see file-ask.ts): always in view,
    *  like `summary`. */
   warning?: string
+  /** What the bot asks, when it takes more than one press: several questions, or his own words. */
+  questions?: AgentJournalQuestion[]
   /** No buttons the simple window can offer: the card points Chi to Advanced instead. */
   openAdvanced?: true
   /** What is being sent or suggested, always in view (bot mail and bot offers only): it must not
@@ -229,14 +232,6 @@ function mailCard(
   }
 }
 
-// Worded from the command itself, never from the bot's description of it.
-const LOOK_TEXT: Record<LookOnly, string> = {
-  bots: 'Wants to see your list of bots',
-  chats: 'Wants to see its own list of chats',
-  routines: 'Wants to see your list of routines',
-  projects: 'Wants to see your list of projects'
-}
-
 type Approval = Extract<StructuredPromptItem['body'], { kind: 'approval' }>
 
 /** Whether the window may ever answer this approval for Chi. Not when Orca says a person must
@@ -387,8 +382,11 @@ export function okCardOf(
         }
       : card
   }
-  if (body.questions?.length) {
-    return advancedCard(prompt.itemId, body.question || null)
+  const questions = askedQuestions(body)
+  if (questions) {
+    return questions.length > 0
+      ? { id: prompt.itemId, text: body.question, detail: null, buttons: [], questions }
+      : advancedCard(prompt.itemId, body.question || null)
   }
   const buttons = ownLabels(body.options)
   return buttons.length === 0

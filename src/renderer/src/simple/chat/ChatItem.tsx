@@ -164,7 +164,7 @@ export function ChatItem({
     case 'working':
       return <LiveFace bot={bot} color={color} size={28} atWork className="self-start" />
     case 'waiting-for-ok':
-      return <div className="text-sm text-muted-foreground">Waiting for your OK</div>
+      return <div className="text-sm text-muted-foreground">Waiting for you</div>
     case 'stuck':
       return (
         <div className="text-sm text-destructive">

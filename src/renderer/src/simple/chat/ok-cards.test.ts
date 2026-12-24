@@ -191,13 +191,25 @@ describe('okCardOf', () => {
     })
   })
 
-  it('never drops a grouped-questions prompt: it becomes an open-Advanced card', () => {
+  it('puts questions that take more than one press to Chi as questions', () => {
+    const options = [{ id: 'a', label: 'A' }]
+    const questions = [{ id: 'q1', question: 'One?', multiSelect: true, options }]
+    const grouped = okCardOf(prompt({ kind: 'question', question: 'One?', options, questions }))
+    expect(grouped).toMatchObject({ id: 'p1', buttons: [], questions })
+    expect(grouped.openAdvanced).toBeUndefined()
+    const typed = { kind: 'question', question: 'Name?', options: [], freeTextQuestionId: 'n' }
+    expect(okCardOf(prompt(typed)).questions).toMatchObject([
+      { id: 'n', question: 'Name?', freeTextQuestionId: 'n' }
+    ])
+  })
+
+  it('never drops a question with nothing to press or type: it becomes an open-Advanced card', () => {
     const card = okCardOf(
       prompt({
         kind: 'question',
         question: 'A few things',
         options: [{ id: 'a', label: 'A' }],
-        questions: [{ id: 'q1', question: 'One?' }]
+        questions: [{ id: 'q1', question: 'One?', multiSelect: false, options: [] }]
       })
     )
     expect(card).toEqual({

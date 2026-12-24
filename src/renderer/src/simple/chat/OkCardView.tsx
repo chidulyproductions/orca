@@ -3,6 +3,8 @@ import { cn } from '../orca'
 import type { AlwaysAllow } from './bot-rules'
 import type { OkCard } from './ok-cards'
 import { OpenAdvancedButton } from './OpenAdvancedButton'
+import { QuestionCard } from './QuestionCard'
+import type { Chosen } from './question-picks'
 
 /** One thing a bot may not do before Chi says so. */
 export function OkCardView({
@@ -19,10 +21,15 @@ export function OkCardView({
   botName: string
   /** The answer is on its way. */
   held: boolean
-  onAnswer: (optionId: string) => void
+  onAnswer: (chosen: Chosen) => void
   onAlways: () => void
 }): React.JSX.Element {
   const [shown, setShown] = useState(false)
+  if (card.questions) {
+    return (
+      <QuestionCard cardId={card.id} questions={card.questions} held={held} onAnswer={onAnswer} />
+    )
+  }
   return (
     <div className="rounded-2xl border bg-card p-4" data-simple-ok-card>
       <div className="break-words text-[15px] font-medium">{card.text}</div>

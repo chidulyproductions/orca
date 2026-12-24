@@ -91,7 +91,7 @@ export {
 } from '@/components/settings/bots/bot-home-files'
 export { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
 export { isConfirmedFileNotFoundError } from '../../../shared/file-write/file-write-disk-precondition'
-export { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+export { ImeInput, ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 export type { BotCreateOfferRecord } from '../../../shared/bots/bot-proposal'
 export { formatAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedules'
 export { deleteBot } from '@/lib/bot-catalog'
@@ -247,3 +247,11 @@ export type {
   BrowserWorkspace
 } from '../../../shared/browser/workspaces/browser-workspace-types'
 export { useTerminalBrowserRetention } from '@/components/terminal/workspace-mounting/use-terminal-browser-retention'
+export type { AgentJournalQuestion } from '../../../shared/agent-session/journal/agent-session-journal-types'
+export {
+  agentSessionPromptQuestions,
+  isValidAgentSessionQuestionAnswers,
+  type AgentSessionPromptResponse,
+  type AgentSessionQuestionAnswer
+} from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+export { nativeChatQuestionOptionLabel } from '../../../shared/native-chat/input/questions/native-chat-question-option-label'

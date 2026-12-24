@@ -27,6 +27,7 @@ import { freeBrainStop, refusedSend, type FreeStop } from './chat/free-limit'
 import { isThisBot, mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
 import { noPressAnswer } from './chat/no-press'
 import { okCardOf, type MailNames, type OkCard } from './chat/ok-cards'
+import { responseOf, type Chosen } from './chat/question-picks'
 import { runningTools } from './chat/running-tools'
 import { lastTurnStartedByChi, simplifyChat, type SimpleChatItem } from './chat/simplify-chat'
 import { approvalTurnWords, offerTurnReader } from './chat/turn-by-chi'
@@ -76,7 +77,7 @@ export function useSimpleChat(
   }[]
   send: SendMessage
   seesPictures: boolean
-  answer: (prompt: StructuredPromptItem, optionId: string) => void
+  answer: (prompt: StructuredPromptItem, chosen: Chosen) => void
   /** Allows a card's exact command now, and for this bot from now on. */
   allowAlways: (prompt: StructuredPromptItem) => void
   /** True while this card's answer is on its way; its buttons stay disabled. */
@@ -300,13 +301,13 @@ export function useSimpleChat(
       }),
     [messages, chat.isWorking, stuck, failureText, waitingForOk, leftAt, drawn, submissions, here]
   )
-  const answer = (prompt: StructuredPromptItem, optionId: string): void => {
+  const answer: ReturnType<typeof useSimpleChat>['answer'] = (prompt, chosen) => {
     // His own press uses up the one that goes without: a second in the same go asks as well.
     const pressed = cards.find((c) => c.prompt === prompt)
     if (pressed && pressed.once !== null) {
       noteRequestAnswered(sessionId, pressed.once, pressed.key)
     }
-    void Promise.resolve(hold.respond(prompt, { kind: 'option', optionId }))
+    void Promise.resolve(hold.respond(prompt, responseOf(chosen)))
       .then((result) => {
         // null: Orca refused the answer (its admit()), and the hold has already been released.
         if (result === null) {
