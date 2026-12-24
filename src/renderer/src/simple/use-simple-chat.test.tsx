@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { BRAINS } from './brains'
 import { botRefKey, type Bot } from './orca'
 import { setAskFirst } from './simple-prefs'
 import { updateSimplePrefs } from './simple-prefs-store'
@@ -89,6 +90,43 @@ function chatOpenedBy(typedBy: object, said = 'Make me a gig bot'): void {
     queuedMessages: { cards: [] }
   }
 }
+
+it('offers Claude when a free brain’s model is gone and it refuses the message itself', () => {
+  chatOpenedBy({ by: 'host' })
+  const model = BRAINS.find((b) => b.id === 'deepseek-free')?.model
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; the hook reads only these fields of its bot.
+  const free = { ...bot, agent: 'opencode', launch: { model } } as Bot
+  const rejection = { kind: 'providerRejected', detail: { text: `model not found: ${model}` } }
+  const submissions = [{ dispatchState: 'rejected', submittedAt: 1, rejection }]
+  world.chat = { ...world.chat, isWorking: false, prompts: [], submissions }
+  const { result, rerender } = renderHook(() => useSimpleChat(free, 's1'))
+  expect(result.current.limit).toEqual({ brainLabel: 'DeepSeek · free', why: 'gone' })
+  // The next message got through.
+  world.chat = {
+    ...world.chat,
+    submissions: [...submissions, { dispatchState: 'accepted', submittedAt: 2 }]
+  }
+  rerender()
+  expect(result.current.limit).toBeNull()
+})
+
+it('keeps the daily-limit card when a later message was only taken back', () => {
+  chatOpenedBy({ by: 'host' })
+  const model = BRAINS.find((b) => b.id === 'deepseek-free')?.model
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; the hook reads only these fields of its bot.
+  const free = { ...bot, agent: 'opencode', launch: { model } } as Bot
+  const failure = { kind: 'providerRejected', detail: { text: 'HTTP 429', audience: 'person' } }
+  const body = { kind: 'status', text: 'HTTP 429', failure }
+  const journalItems = [
+    { itemId: 'f1', revision: 1, sequence: 1, turnScope: { kind: 'thread' }, body }
+  ]
+  const submissions = [
+    { dispatchState: 'rejected', submittedAt: 5, rejection: { kind: 'cancelled' } }
+  ]
+  world.chat = { ...world.chat, isWorking: false, prompts: [], journalItems, submissions }
+  const { result } = renderHook(() => useSimpleChat(free, 's1'))
+  expect(result.current.limit).toEqual({ brainLabel: 'DeepSeek · free', why: 'limit' })
+})
 
 it('leaves every card to Chi in a group, his own rules and words or not', async () => {
   chatOpenedBy({ by: 'host' })

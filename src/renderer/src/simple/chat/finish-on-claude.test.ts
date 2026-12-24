@@ -49,6 +49,17 @@ describe('handoverMessage', () => {
     )
   })
 
+  it('carries on with a message the busy bot never got', () => {
+    const text = handoverMessage({
+      ...base,
+      lastTurnByChi: false,
+      items: [me('1', 'List my May gigs'), bot('2', 'You have three.')],
+      waiting: [{ id: 'q1', text: 'And June?' }]
+    })
+    expect(text).toContain('Me: List my May gigs\nGig Bot: You have three.')
+    expect(text?.endsWith('Please carry on with: And June?')).toBe(true)
+  })
+
   it('still opens with the handover line when the last message is the only one', () => {
     expect(handoverMessage({ ...base, items: [me('1', 'Hello')] })).toBe(
       'I’m moving this over from DeepSeek, which ran out for today.\n\nPlease carry on with: Hello'
@@ -171,6 +182,14 @@ describe('readHandover', () => {
         expect(readHandover(text)).toEqual({ fromBrain: 'DeepSeek', toBrain: null })
       }
     }
+  })
+
+  it('reads back a move away from a brain that is no longer offered', () => {
+    const text = handoverMessage({ ...base, why: 'gone', items: [me('1', 'Hello')] }) ?? ''
+    expect(text).toBe(
+      'I’m moving this over from DeepSeek, which is no longer offered.\n\nPlease carry on with: Hello'
+    )
+    expect(readHandover(text)).toEqual({ fromBrain: 'DeepSeek', toBrain: null, gone: true })
   })
 
   it('is null for ordinary messages', () => {

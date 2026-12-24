@@ -167,7 +167,8 @@ function SimpleChatSession({
     }),
     [bot, sessionId, sendOrGiveBack]
   )
-  // "Wait till tomorrow" hides the limit card; it comes back if the bot is asked and fails again.
+  // "Wait till tomorrow" and "Not now" hide the limit card; it comes back if the bot is asked and
+  // fails again.
   const [waiting, setWaiting] = useState(false)
   if (waiting && !chat.limit) {
     setWaiting(false)
@@ -187,8 +188,10 @@ function SimpleChatSession({
     const key = botRefKey(bot)
     const text = handoverMessage({
       items: chat.items,
+      waiting: chat.waiting,
       botName: bot.name,
       fromBrain: chat.limit?.brainLabel ?? 'the free brain',
+      why: chat.limit?.why,
       lastTurnByChi: chat.lastTurnByChi
     })
     if (text) {
@@ -360,6 +363,7 @@ function SimpleChatSession({
                 <LimitCard
                   botName={bot.name}
                   brainLabel={chat.limit.brainLabel}
+                  why={chat.limit.why}
                   switching={switching}
                   onFinish={finishOnClaude}
                   onWait={() => setWaiting(true)}

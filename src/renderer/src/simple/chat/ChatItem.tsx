@@ -158,7 +158,7 @@ export function ChatItem({
         <div className="text-sm text-muted-foreground" data-simple-handover>
           {item.toBrain
             ? `Switched from ${item.fromBrain} to ${item.toBrain}, with a recap.`
-            : `Moved to Claude — ${item.fromBrain} ran out for today.`}
+            : `Moved to Claude — ${item.fromBrain} ${item.gone ? 'is no longer offered' : 'ran out for today'}.`}
         </div>
       )
     case 'working':

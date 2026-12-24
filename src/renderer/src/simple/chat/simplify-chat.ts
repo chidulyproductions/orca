@@ -86,7 +86,7 @@ export type SimpleChatItem =
   /** An Orca bot card (another connector's offer…) the simple window can't draw. */
   | { kind: 'needs-you'; id: string; text: string }
   /** The recap sent to Claude when a free brain ran out: Chi didn't type it, so it is a quiet line. */
-  | { kind: 'handover'; id: string; fromBrain: string; toBrain?: string }
+  | { kind: 'handover'; id: string; fromBrain: string; toBrain?: string; gone?: true }
   | { kind: 'working' }
   /** The bot is paused on an OK card Chi hasn't answered: it isn't working, it's waiting on him. */
   | { kind: 'waiting-for-ok' }
@@ -249,8 +249,9 @@ export function simplifyChat(
       const pictures = m.blocks.flatMap((b) => (b.type === 'image-ref' && b.path ? [b.path] : []))
       const handover = readHandover(t)
       if (handover) {
-        const to = handover.toBrain ? { toBrain: handover.toBrain } : {}
-        items.push({ kind: 'handover', id: m.id, fromBrain: handover.fromBrain, ...to })
+        const { fromBrain, toBrain, gone } = handover
+        const rest = { ...(toBrain ? { toBrain } : {}), ...(gone ? { gone } : {}) }
+        items.push({ kind: 'handover', id: m.id, fromBrain, ...rest })
       } else if (t || pictures.length > 0) {
         const { text: said, paths } = readAttached(t)
         const { quote, text } = readReply(plainMentions(said))

@@ -1,4 +1,6 @@
+import type { FreeStop } from './free-limit'
 import type { SimpleChatItem } from './simplify-chat'
+import type { WaitingMessage } from './waiting-messages'
 
 const clip = (text: string, max: number): string =>
   text.length > max ? `${text.slice(0, max)}…` : text
@@ -9,8 +11,9 @@ export const shortBrainName = (label: string): string => label.replace(' · free
 // The handover's opening line is also how the chat recognises it later, after a reload too, to
 // show a quiet line instead of a bubble from Chi: both sides use these, and are tested together.
 const OPENING_START = 'I’m moving this over from '
-const OPENING_END = ', which ran out for today.'
-const OPENING = /^I’m moving this over from (.+?), which ran out for today\.(?:\s|$)/
+const OPENING_END = { limit: ', which ran out for today.', gone: ', which is no longer offered.' }
+const OPENING =
+  /^I’m moving this over from (.+?), which (ran out for today|is no longer offered)\.(?:\s|$)/
 // An ordinary switch from the bot's card (design §4, "A recap on every brain switch").
 const SWITCH_START = 'I’ve switched this bot’s brain from '
 const SWITCH_OPENING = /^I’ve switched this bot’s brain from (.+?) to (.+?)\.(?:\s|$)/
@@ -35,22 +38,36 @@ const saidIn = (i: Talk): string =>
  *  redoing anything (a brain that ran out mid-task) or just to wait (an ordinary switch). */
 export function handoverMessage(input: {
   items: readonly SimpleChatItem[]
+  /** Messages of Chi's the bot never got: sent while it was busy, and refused as well. */
+  waiting?: readonly Pick<WaitingMessage, 'id' | 'text' | 'quote'>[]
   botName: string
   fromBrain: string
   /** Set for an ordinary switch: the brain the bot is moving to. */
   toBrain?: string
+  /** Why the free brain can't go on, without `toBrain`. */
+  why?: FreeStop
   /** Chi's own message started the chat's last turn (not a routine, bot or relayed message). */
   lastTurnByChi: boolean
   maxItems?: number
   maxChars?: number
 }): string | null {
-  const talk = input.items.filter((i): i is Talk => i.kind === 'from-me' || i.kind === 'from-bot')
+  const waiting = (input.waiting ?? []).map(({ id, text, quote }): Talk => ({
+    kind: 'from-me',
+    id,
+    text,
+    ...(quote ? { quote } : {})
+  }))
+  const talk = [
+    ...input.items.filter((i): i is Talk => i.kind === 'from-me' || i.kind === 'from-bot'),
+    ...waiting
+  ]
   if (talk.length === 0) {
     return null
   }
   const lastAt = talk.map((i) => i.kind).lastIndexOf('from-me')
   const last = talk[lastAt]
-  const carryOn = input.lastTurnByChi && last !== undefined && lastAt === talk.length - 1
+  const byChi = input.lastTurnByChi || waiting.length > 0
+  const carryOn = byChi && last !== undefined && lastAt === talk.length - 1
   const recap = (carryOn ? talk.slice(0, lastAt) : talk).slice(-(input.maxItems ?? 6))
   const max = input.maxChars ?? 600
   const lines = recap.map(
@@ -59,7 +76,7 @@ export function handoverMessage(input: {
   const from = shortBrainName(input.fromBrain)
   const opening =
     input.toBrain === undefined
-      ? `${OPENING_START}${from}${OPENING_END}`
+      ? `${OPENING_START}${from}${OPENING_END[input.why ?? 'limit']}`
       : `${SWITCH_START}${from} to ${shortBrainName(input.toBrain)}.`
   const where = lines.length > 0 ? ` Here’s where we were:\n\n${lines.join('\n')}` : ''
   const otherwise = input.toBrain === undefined ? ASK_FIRST : WAIT
@@ -67,12 +84,15 @@ export function handoverMessage(input: {
   return `${opening}${where}\n\n${next}`
 }
 
-/** The brains a handover message names (`toBrain` null: a free brain ran out and Claude took
- *  over), or null when the text isn't a handover. */
-export function readHandover(text: string): { fromBrain: string; toBrain: string | null } | null {
-  const ranOut = OPENING.exec(text)
-  if (ranOut?.[1]) {
-    return { fromBrain: ranOut[1], toBrain: null }
+/** The brains a handover message names (`toBrain` null: a free brain ran out, or is `gone`, and
+ *  Claude took over), or null when the text isn't a handover. */
+export function readHandover(
+  text: string
+): { fromBrain: string; toBrain: string | null; gone?: true } | null {
+  const stopped = OPENING.exec(text)
+  if (stopped?.[1]) {
+    const gone = stopped[2] === 'is no longer offered' ? { gone: true as const } : {}
+    return { fromBrain: stopped[1], toBrain: null, ...gone }
   }
   const switched = SWITCH_OPENING.exec(text)
   return switched?.[1] && switched[2] ? { fromBrain: switched[1], toBrain: switched[2] } : null

@@ -22,7 +22,7 @@ import {
   staysChis
 } from './chat/before-answering'
 import { alwaysFor, asksFirst, byChisRules, type AlwaysAllow } from './chat/bot-rules'
-import { freeLimitHit } from './chat/free-limit'
+import { freeBrainStop, refusedSend, type FreeStop } from './chat/free-limit'
 import { isThisBot, mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
 import { noPressAnswer } from './chat/no-press'
 import { okCardOf, type MailNames, type OkCard, type RunningTool } from './chat/ok-cards'
@@ -79,8 +79,8 @@ export function useSimpleChat(
   allowAlways: (prompt: StructuredPromptItem) => void
   /** True while this card's answer is on its way; its buttons stay disabled. */
   holds: (prompt: StructuredPromptItem) => boolean
-  /** Set when a free brain is out of today's messages; the chat offers to finish on Claude. */
-  limit: { brainLabel: string } | null
+  /** Set when a free brain can't go on; the chat offers to finish on Claude. */
+  limit: { brainLabel: string; why: FreeStop } | null
   /** Chi's own message started the last turn (not a routine, another bot or a relayed message). */
   lastTurnByChi: boolean
 } {
@@ -104,10 +104,13 @@ export function useSimpleChat(
   const failureText = typeof failure?.detail?.text === 'string' ? failure.detail.text : ''
   const { usageLimit, agent } = useChatSummary(bot, sessionId)
   const brain = currentBrain(bot)
-  const hit = freeLimitHit({
+  const stop = freeBrainStop({
     onFreeBrain: brain?.free === true,
-    failureKind: failure?.kind ?? null,
-    failureText,
+    // A refusal for another reason (he pressed Stop) says nothing about why the last answer failed.
+    failures: [
+      chat.isWorking ? null : refusedSend(chat.submissions),
+      failure && { kind: failure.kind, text: failureText }
+    ],
     usageLimit
   })
   const historyLoaded = chat.status === 'ready'
@@ -326,7 +329,7 @@ export function useSimpleChat(
     cards: shown,
     ...messageSender(chat),
     holds: hold.holds,
-    limit: hit && brain ? { brainLabel: brain.label } : null,
+    limit: stop && brain ? { brainLabel: brain.label, why: stop } : null,
     lastTurnByChi,
     answer,
     allowAlways: (prompt) => {
