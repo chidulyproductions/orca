@@ -195,6 +195,8 @@ describe('approvalTurnByChi', () => {
       })
     expect(said(withReply('Sounds good', 'Remind me at 9 to pay'))).toBe('Sounds good')
     expect(said('> remind me at 9\n> and at 10\n\nno thanks')).toBe('no thanks')
+    expect(said('Ask [Bot: remind me at 9](bot:x) today')).toBe('Ask   today')
+    expect(said('Read @Nine/remind me at 9.md')).toBe('Read')
     expect(said(withReply('', 'Remind me at 9 to pay'))).toBeNull()
   })
 

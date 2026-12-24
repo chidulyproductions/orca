@@ -7,6 +7,7 @@ import {
   type AgentJournalSubmission
 } from '../orca'
 import { readHandover } from './finish-on-claude'
+import { withoutMentions } from './mentions'
 import { commandOf } from './ok-cards'
 import { orcaCommandWords } from './orca-command'
 
@@ -51,7 +52,7 @@ const FIRST_FILE = /@(?:["']|[^\s@]*[\\/])/
 // So are the lines he quotes: they are what he answers, often the bot's own words.
 const QUOTED = /^[^\S\n]*>.*$/gm
 const wordsOf = (row: Row): string =>
-  (textOf(row).replace(QUOTED, '').split(FIRST_FILE, 1)[0] ?? '').trim()
+  withoutMentions(textOf(row).replace(QUOTED, '').split(FIRST_FILE, 1)[0] ?? '').trim()
 
 /** A message typed in this window. A positive mark, never the absence of others: a paired phone,
  *  another agent, a routine, a relayed message and Orca's own notices all read false. The window's

@@ -174,3 +174,8 @@ export { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 export type { DirEntry } from '../../../shared/file-listing/directory-entry'
 export { readRuntimeFilePreview } from '@/runtime/files/reads/runtime-file-read-client'
 export { openRuntimeFileWithDefaultApp } from '@/runtime/files/reads/runtime-file-default-app-open'
+export {
+  botMentionLabel,
+  botMentionToken,
+  splitBotMentions
+} from '../../../shared/bots/bot-mention-context'

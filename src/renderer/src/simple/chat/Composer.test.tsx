@@ -8,8 +8,18 @@ import type { AttachControl } from './use-attach'
 
 vi.mock('../orca', () => ({
   cn: (...names: unknown[]) => names.filter(Boolean).join(' '),
-  connectRuntimeHostAndReloadProjects: vi.fn()
+  connectRuntimeHostAndReloadProjects: vi.fn(),
+  botRefKey: (bot: { id: string }) => bot.id,
+  useBots: () => bots
 }))
+vi.mock('../use-bot-face', () => ({ useBotFace: () => ({ shape: 'square', picture: null }) }))
+
+const bots = vi.hoisted(() => [
+  { id: 'b1', name: 'Maker', hostId: 'local' },
+  { id: 'b2', name: 'Gig Bot', hostId: 'local' },
+  { id: 'b3', name: 'Gig Bot Two', hostId: 'local' },
+  { id: 'b4', name: 'Gig Bot Far', hostId: 'server' }
+])
 
 const send = vi.fn(() => true)
 const stop = vi.fn()
@@ -51,6 +61,45 @@ const type = (box: HTMLTextAreaElement, text: string): void => {
   fireEvent.change(box, { target: { value: text } })
   fireEvent.keyDown(box, { key: 'Enter' })
 }
+
+const typeAt = (box: HTMLTextAreaElement, text: string): void => {
+  fireEvent.change(box, { target: { value: text } })
+  box.setSelectionRange(text.length, text.length)
+  fireEvent.select(box)
+}
+
+it('puts a bot in with @, Enter picking it first and sending after', () => {
+  const box = show(null)
+  typeAt(box, 'Ask @gig')
+  // Not itself, and not a bot on another computer.
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+    'Gig Bot',
+    'Gig Bot Two'
+  ])
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(send).not.toHaveBeenCalled()
+  expect(box.value).toBe('Ask @Gig Bot ')
+  // "Gig Bot Two" begins the same way, but he has chosen.
+  expect(screen.queryByRole('listbox')).toBeNull()
+  // Nor when he looks back over the line.
+  box.setSelectionRange(0, 0)
+  fireEvent.select(box)
+  box.setSelectionRange(box.value.length, box.value.length)
+  fireEvent.select(box)
+  expect(screen.queryByRole('listbox')).toBeNull()
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(send).toHaveBeenCalledWith('Ask @Gig Bot ')
+  typeAt(box, '@')
+  expect(screen.queryByRole('listbox')).not.toBeNull()
+})
+
+it('closes the list with Esc without stopping the bot', () => {
+  const box = show({ stopping: false })
+  typeAt(box, '@gig')
+  fireEvent.keyDown(box, { key: 'Escape' })
+  expect(screen.queryByRole('listbox')).toBeNull()
+  expect(stop).not.toHaveBeenCalled()
+})
 
 it('has a Stop button only while the bot is working', () => {
   show(null)

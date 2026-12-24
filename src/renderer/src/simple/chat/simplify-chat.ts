@@ -17,6 +17,7 @@ import { readHandover } from './finish-on-claude'
 import { onOneLine } from './import-done-lines'
 import { notesLines } from './notes-lines'
 import { readAttached } from './attached'
+import { plainMentions } from './mentions'
 import { readReply } from './reply'
 import { isRestartNote } from './restart-note'
 import { startsAfresh } from './time-marks'
@@ -255,7 +256,7 @@ export function simplifyChat(
         items.push({ kind: 'handover', id: m.id, fromBrain: handover.fromBrain, ...to })
       } else if (t || pictures.length > 0) {
         const { text: said, paths } = readAttached(t)
-        const { quote, text } = readReply(said)
+        const { quote, text } = readReply(plainMentions(said))
         items.push({
           kind: 'from-me',
           id: m.id,

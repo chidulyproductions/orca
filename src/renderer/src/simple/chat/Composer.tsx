@@ -6,6 +6,7 @@ import type { Offline } from '../use-computers'
 import { AttachedFiles } from './AttachedFiles'
 import { setDraft, UNSENT, useDraft } from './drafts'
 import { quoteOf, setAnswering, useAnswering } from './reply'
+import { useMentions } from './use-mentions'
 import type { AttachControl } from './use-attach'
 
 // These words alone mean the button, not a message: the bot would only read it once it had finished.
@@ -37,6 +38,7 @@ export function Composer({
   attach: AttachControl | null
 }): React.JSX.Element {
   const draft = useDraft(draftKey)
+  const mentions = useMentions(draftKey, draft.text, boxRef)
   const answered = useAnswering(draftKey)
   const [refused, setRefused] = useState(false)
   const pressStop = (): void => {
@@ -97,6 +99,7 @@ export function Composer({
         </div>
       )}
       <div className="relative mx-auto max-w-[720px]">
+        {mentions.list}
         {attach && (
           <button
             type="button"
@@ -113,10 +116,14 @@ export function Composer({
         <textarea
           ref={boxRef}
           value={draft.text}
-          onChange={(e) => setDraft(draftKey, e.target.value)}
+          onChange={(e) => {
+            setDraft(draftKey, e.target.value)
+            mentions.onTyped(e.target.value, e.target.selectionStart)
+          }}
+          onSelect={(e) => mentions.onMoved(e.currentTarget.selectionStart)}
           onPaste={attach?.onPaste}
           onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) {
+            if (e.nativeEvent.isComposing || mentions.onKey(e)) {
               return
             }
             if (e.key === 'Enter' && !e.shiftKey) {

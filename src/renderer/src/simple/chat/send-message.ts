@@ -1,6 +1,7 @@
-import type { useStructuredAgentSession } from '../orca'
+import { readBots, type useStructuredAgentSession } from '../orca'
 import { attachedTo, messageWith, putBack, takeAttached } from './attached'
 import { giveBack, UNSENT, type Unsent } from './drafts'
+import { mentionable, namedBots } from './mentions'
 import { answering, setAnswering, withReply } from './reply'
 
 /** False when Orca wouldn't take the message. `onUnsent` is called later, up to 30 s on, when one it
@@ -42,7 +43,11 @@ export function sendWithFiles(
   // A quoted line ahead of it would make a slash command mere words.
   const answered = COMMAND.test(text) ? null : answering(botKey)
   const said = answered === null ? text : withReply(text, answered)
-  const { text: words, pictures } = messageWith(said, files, seesPictures)
+  const { text: words, pictures } = messageWith(
+    COMMAND.test(text) ? said : namedBots(said, mentionable(readBots(), botKey), readBots()),
+    files,
+    seesPictures
+  )
   const comeBack = (why: Unsent): void => {
     // An empty box keeps no reason, so files sent without words carry it themselves.
     if (text.trim()) {
