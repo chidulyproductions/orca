@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ImeInput, cn } from './orca'
+import { SettingsDialog } from './SettingsDialog'
 import { PlanUsage } from './PlanUsage'
 import { setNarrow } from './simple-prefs'
 import { updateSimplePrefs, useSimplePrefsState } from './simple-prefs-store'
@@ -8,6 +9,7 @@ import { updateSimplePrefs, useSimplePrefsState } from './simple-prefs-store'
 export function ProfileRow(): React.JSX.Element {
   const { profileName, narrow } = useSimplePrefsState()
   const name = profileName ?? 'You'
+  const [settings, setSettings] = useState(false)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(name)
   const save = (): void => {
@@ -16,9 +18,15 @@ export function ProfileRow(): React.JSX.Element {
     setEditing(false)
   }
   const face = (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8b5cf6] text-[15px] font-semibold text-white">
+    <button
+      type="button"
+      onClick={() => setSettings(true)}
+      aria-label="Settings"
+      title="Settings"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8b5cf6] text-[15px] font-semibold text-white hover:opacity-80"
+    >
       {name.charAt(0).toUpperCase()}
-    </span>
+    </button>
   )
   const label = narrow ? 'Show names' : 'Show only faces'
   const width = (
@@ -71,7 +79,21 @@ export function ProfileRow(): React.JSX.Element {
         </div>
       )}
       {narrow && <PlanUsage narrow />}
-      <span className={cn('flex', !narrow && 'ml-auto')}>{width}</span>
+      <span className={cn('flex', !narrow && 'ml-auto')}>
+        {!narrow && (
+          <button
+            type="button"
+            onClick={() => setSettings(true)}
+            aria-label="Open settings"
+            title="Settings"
+            className="flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            ⚙
+          </button>
+        )}
+        {width}
+      </span>
+      <SettingsDialog open={settings} onOpenChange={setSettings} />
     </div>
   )
 }
