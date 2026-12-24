@@ -1,6 +1,6 @@
 const HOUR_MS = 60 * 60 * 1000
 
-const dayOf = (at: number): number => new Date(at).setHours(0, 0, 0, 0)
+export const dayOf = (at: number): number => new Date(at).setHours(0, 0, 0, 0)
 
 /** "Today 2:14 PM", "Yesterday …", "Monday …" within a week, else the date (with its year when it
  *  isn't this one). */

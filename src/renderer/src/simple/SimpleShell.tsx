@@ -38,6 +38,7 @@ import { makeBot } from './create-bot'
 import { reportSimpleError } from './report-error'
 import { arrangeRoster } from './roster'
 import { filterRoster, nextBotName } from './roster-tools'
+import { lastOpen, rememberOpen } from './last-open'
 import { setNarrow, toggleHidden, togglePinned } from './simple-prefs'
 import { coloursBeingMade } from './chat/make-bot-runs'
 import { startRoutineBaseline } from './use-bot-routines'
@@ -59,7 +60,8 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   const bots = useBots()
   const inputs = useSimpleBots()
   const roster = useMemo(() => arrangeRoster(inputs, prefs), [inputs, prefs])
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [selectedKey, setSelectedKey] = useState(lastOpen)
+  useEffect(() => rememberOpen(selectedKey), [selectedKey])
   const [query, setQuery] = useState('')
   const [card, setCard] = useState<{ open: boolean; focusName: boolean }>({
     open: false,
@@ -80,6 +82,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   const findAnswered = useCallback(() => setFind(null), [])
   // One create at a time: a double-click must not make two bots.
   const adding = useRef(false)
+  const [making, setMaking] = useState(false)
   const [importing, setImporting] = useState(false)
   // Chained, not try/finally: the React Compiler skips a component that has a finally clause.
   const add = (hostId: ExecutionHostId, name: string, pin: boolean, oldBotSaid?: string): void => {
@@ -87,6 +90,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
       return
     }
     adding.current = true
+    setMaking(true)
     // Colours a make-bot offer is giving out right now count too, so two new bots never match.
     makeBot(hostId, name, [...shown.map((b) => b.color), ...coloursBeingMade()], oldBotSaid)
       .then((bot) => {
@@ -107,6 +111,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
       .catch(reportSimpleError('make the bot'))
       .finally(() => {
         adding.current = false
+        setMaking(false)
       })
   }
   const select = (key: string): void => {
@@ -217,6 +222,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           }}
           computers={computers}
           onAdd={onAdd}
+          making={making}
           groups={
             <GroupList
               narrow={prefs.narrow}
@@ -295,10 +301,11 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           <BotIcon color="#ef4444" size={96} />
           <button
             type="button"
+            disabled={making}
             onClick={() => add(LOCAL_EXECUTION_HOST_ID, 'Chief of Staff', true)}
-            className="rounded-full bg-primary px-6 py-3 text-[16px] font-semibold text-primary-foreground"
+            className="disabled:opacity-60 rounded-full bg-primary px-6 py-3 text-[16px] font-semibold text-primary-foreground"
           >
-            Meet your Chief of Staff
+            {making ? 'Making your Chief of Staff…' : 'Meet your Chief of Staff'}
           </button>
         </main>
       ) : hasBot === null ? (

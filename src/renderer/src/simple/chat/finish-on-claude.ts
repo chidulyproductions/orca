@@ -30,13 +30,7 @@ type Talk = Extract<SimpleChatItem, { kind: 'from-me' | 'from-bot' }>
 const saidIn = (i: Talk): string =>
   i.kind === 'from-me' && i.quote ? `(answering “${i.quote}”) ${i.text}` : i.text
 
-/** What the new brain gets when a bot changes brains: a short recap, then what to do next. Sent
- *  when a free brain runs out (design §4, "offers to finish the task on Claude") and, with
- *  `toBrain`, on an ordinary switch from the bot's card. The new brain is told to carry on with
- *  Chi's last message only when Chi started the last turn and the bot hadn't answered it yet.
- *  Otherwise the recap includes everything up to now, and the new brain is told to ask before
- *  redoing anything (a brain that ran out mid-task) or just to wait (an ordinary switch). */
-export function handoverMessage(input: {
+type HandoverInput = {
   items: readonly SimpleChatItem[]
   /** Messages of Chi's the bot never got: sent while it was busy, and refused as well. */
   waiting?: readonly Pick<WaitingMessage, 'id' | 'text' | 'quote'>[]
@@ -50,25 +44,45 @@ export function handoverMessage(input: {
   lastTurnByChi: boolean
   maxItems?: number
   maxChars?: number
-}): string | null {
-  const waiting = (input.waiting ?? []).map(({ id, text, quote }): Talk => ({
+}
+
+/** Chi's last message, when it is his and still waits for an answer: the new brain carries on with
+ *  it. Without one it asks him first (or waits). */
+function unanswered(talk: readonly Talk[], byChi: boolean): Talk | null {
+  const last = talk.at(-1)
+  return byChi && last?.kind === 'from-me' ? last : null
+}
+
+type Moved = Pick<HandoverInput, 'items' | 'waiting' | 'lastTurnByChi'>
+
+const talkOf = ({ items, waiting = [] }: Moved): Talk[] => [
+  ...items.filter((i): i is Talk => i.kind === 'from-me' || i.kind === 'from-bot'),
+  ...waiting.map(({ id, text, quote }): Talk => ({
     kind: 'from-me',
     id,
     text,
     ...(quote ? { quote } : {})
   }))
-  const talk = [
-    ...input.items.filter((i): i is Talk => i.kind === 'from-me' || i.kind === 'from-bot'),
-    ...waiting
-  ]
+]
+
+const byChi = (input: Moved): boolean => input.lastTurnByChi || (input.waiting ?? []).length > 0
+
+/** Whether the handover ends in "carry on with" Chi's last message. */
+export const carriesOn = (input: Moved): boolean => unanswered(talkOf(input), byChi(input)) !== null
+
+/** What the new brain gets when a bot changes brains: a short recap, then what to do next. Sent
+ *  when a free brain runs out (design §4, "offers to finish the task on Claude") and, with
+ *  `toBrain`, on an ordinary switch from the bot's card. The new brain is told to carry on with
+ *  Chi's last message only when Chi started the last turn and the bot hadn't answered it yet.
+ *  Otherwise the recap includes everything up to now, and the new brain is told to ask before
+ *  redoing anything (a brain that ran out mid-task) or just to wait (an ordinary switch). */
+export function handoverMessage(input: HandoverInput): string | null {
+  const talk = talkOf(input)
   if (talk.length === 0) {
     return null
   }
-  const lastAt = talk.map((i) => i.kind).lastIndexOf('from-me')
-  const last = talk[lastAt]
-  const byChi = input.lastTurnByChi || waiting.length > 0
-  const carryOn = byChi && last !== undefined && lastAt === talk.length - 1
-  const recap = (carryOn ? talk.slice(0, lastAt) : talk).slice(-(input.maxItems ?? 6))
+  const last = unanswered(talk, byChi(input))
+  const recap = (last ? talk.slice(0, -1) : talk).slice(-(input.maxItems ?? 6))
   const max = input.maxChars ?? 600
   const lines = recap.map(
     (i) => `${i.kind === 'from-me' ? 'Me' : input.botName}: ${clip(saidIn(i), max)}`
@@ -80,7 +94,7 @@ export function handoverMessage(input: {
       : `${SWITCH_START}${from} to ${shortBrainName(input.toBrain)}.`
   const where = lines.length > 0 ? ` Here’s where we were:\n\n${lines.join('\n')}` : ''
   const otherwise = input.toBrain === undefined ? ASK_FIRST : WAIT
-  const next = carryOn && last ? `Please carry on with: ${saidIn(last)}` : otherwise
+  const next = last ? `Please carry on with: ${saidIn(last)}` : otherwise
   return `${opening}${where}\n\n${next}`
 }
 

@@ -26,10 +26,10 @@ import { WaitingMessages } from './WaitingMessages'
 import { sendWithFiles } from './send-message'
 import { startAnswer } from './reply'
 import { useAttach } from './use-attach'
-import { useLastLooked } from './last-looked'
+import { useLastLooked, useToday } from './last-looked'
 import { chatMarks } from './time-marks'
 import { giveBack, setDraft, type Unsent } from './drafts'
-import { handoverMessage, takeHandover } from './finish-on-claude'
+import { carriesOn, handoverMessage, takeHandover } from './finish-on-claude'
 import { useOlderMessages } from './older-messages'
 import { useFindBar, useFindRequest, type FindRequest } from './find-in-chat'
 import { offerRecap, pendingHandover } from './switch-recap'
@@ -68,7 +68,6 @@ export function SimpleChat({
   moveWindow
 }: Props): React.JSX.Element {
   const session = useBotSessionId(bot)
-  const sessionId = session.id
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col" data-simple-chat>
       <ChatHeader
@@ -78,12 +77,12 @@ export function SimpleChat({
         ownWindow={ownWindow}
         moveWindow={moveWindow}
       />
-      {sessionId ? (
+      {session.id ? (
         <SimpleChatSession
-          key={sessionId}
+          key={session.id}
           bot={bot}
           color={color}
-          sessionId={sessionId}
+          sessionId={session.id}
           onSelectBot={onSelectBot}
           findRequest={find}
           onFindAnswered={onFindAnswered}
@@ -143,6 +142,7 @@ function SimpleChatSession({
     () => chatMarks(chat.items, chat.messages, { from: leftAt, to: openedAt }),
     [chat.items, chat.messages, leftAt, openedAt]
   )
+  const today = useToday()
   const offline = useOffline(bot)
   const asks = useAskRules(bot, chat.agent, offline === null)
   const asksFirst = asks.state === 'ready'
@@ -168,8 +168,7 @@ function SimpleChatSession({
     }),
     [bot, sessionId, sendOrGiveBack]
   )
-  // "Wait till tomorrow" and "Not now" hide the limit card; it comes back if the bot is asked and
-  // fails again.
+  // Hides the limit card until the bot is asked again and fails again.
   const [waiting, setWaiting] = useState(false)
   if (waiting && !chat.limit) {
     setWaiting(false)
@@ -177,9 +176,8 @@ function SimpleChatSession({
   const [switching, setSwitching] = useState(false)
   const showLimit = chat.limit !== null && !waiting
   // Pressing the button is itself the confirmation: no confirm dialog. The handover (a recap, then
-  // what to do next) goes to Claude once, into the fresh chat the switch makes (sent by the effect
-  // below with the chat's own send, not submit: it isn't something Chi typed, and shows as a
-  // quiet line, not his bubble).
+  // what to do next) goes to Claude once, into the fresh chat the switch makes (by the effect below,
+  // with the chat's own send, not submit: Chi didn't type it, and it shows as a quiet line).
   const finishOnClaude = (): void => {
     const claude = BRAINS.find((b) => b.id === 'claude')
     if (!claude || switching) {
@@ -330,7 +328,7 @@ function SimpleChatSession({
                     {'id' in item && (
                       <ChatMark
                         at={marks.times.get(item.id)}
-                        now={Math.max(openedAt, marks.newest)}
+                        now={Math.max(openedAt, marks.newest, today)}
                         isNew={marks.newFrom === item.id}
                       />
                     )}
@@ -366,8 +364,8 @@ function SimpleChatSession({
               {chat.limit && showLimit && (
                 <LimitCard
                   botName={bot.name}
-                  brainLabel={chat.limit.brainLabel}
-                  why={chat.limit.why}
+                  limit={chat.limit}
+                  carriesOn={carriesOn(chat)}
                   switching={switching}
                   onFinish={finishOnClaude}
                   onWait={() => setWaiting(true)}

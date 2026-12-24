@@ -5,15 +5,16 @@ import { shortBrainName } from './finish-on-claude'
  *  leave it. */
 export function LimitCard({
   botName,
-  brainLabel,
-  why,
+  limit: { brainLabel, why },
+  carriesOn,
   switching,
   onFinish,
   onWait
 }: {
   botName: string
-  brainLabel: string
-  why: FreeStop
+  limit: { brainLabel: string; why: FreeStop }
+  /** Claude goes on with Chi's last message; else it asks him first. */
+  carriesOn: boolean
   switching: boolean
   onFinish: () => void
   onWait: () => void
@@ -27,7 +28,9 @@ export function LimitCard({
           : `${botName} used up today’s free ${brain} messages. Finish on Claude?`}
       </div>
       <div className="mt-1 text-xs text-muted-foreground">
-        Claude starts a fresh chat with a short recap and your last message.
+        {carriesOn
+          ? 'Claude starts a fresh chat with a short recap and your last message.'
+          : 'Claude starts a fresh chat with a short recap, and asks you what’s still needed.'}
         {why === 'gone' && ' Or pick another brain on the bot’s card.'}
       </div>
       <div className="mt-3 flex gap-2">

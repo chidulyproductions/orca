@@ -45,6 +45,8 @@ type Props = {
   onOpenHit: (key: string) => void
   computers: readonly Computer[]
   onAdd: (hostId: ExecutionHostId) => void
+  /** A new bot is being made. */
+  making: boolean
   onRename: (key: string) => void
   /** The groups, drawn between the bots and the hidden ones. */
   groups: React.ReactNode
@@ -54,15 +56,17 @@ function Face({
   bot,
   color,
   size,
-  named
+  named,
+  bubble
 }: {
   bot: Bot | undefined
   color: string
   size: number
   named?: boolean
+  bubble?: boolean
 }) {
   return bot ? (
-    <LiveFace bot={bot} color={color} size={size} named={named} />
+    <LiveFace bot={bot} color={color} size={size} named={named} bubble={bubble} />
   ) : (
     <BotIcon color={color} size={size} />
   )
@@ -157,6 +161,8 @@ function Snippet({ text, words }: { text: string; words: string }): React.JSX.El
 
 export function SimpleRoster(p: Props): React.JSX.Element {
   const { sections } = useSimplePrefsState()
+  // The face the Tab key is on, among the faces only.
+  const [onKey, setOnKey] = useState<string | null>(null)
   const [naming, setNaming] = useState<string | null>(null)
   // A section just made, named once the menu has let go of the keyboard.
   const made = useRef<string | null>(null)
@@ -244,6 +250,8 @@ export function SimpleRoster(p: Props): React.JSX.Element {
         <button
           type="button"
           onClick={() => p.onSelect(b.key)}
+          onFocus={(e) => setOnKey(e.currentTarget.matches(':focus-visible') ? b.key : null)}
+          onBlur={() => setOnKey(null)}
           className={cn(
             'flex shrink-0 rounded-xl p-2',
             p.selectedKey === b.key ? 'bg-accent' : 'hover:bg-accent/60'
@@ -251,13 +259,13 @@ export function SimpleRoster(p: Props): React.JSX.Element {
         >
           {/* Not a label: that would hide what the face says of its status. */}
           <span className="sr-only">{b.name}</span>
-          <Face bot={orca(b.key)} color={b.color} size={36} named />
+          <Face bot={orca(b.key)} color={b.color} size={36} named bubble={onKey === b.key} />
         </button>
       )
     return (
       <nav className="bot-sidebar-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto pb-3">
         <div className="sticky top-0 z-10 bg-sidebar pb-2">
-          <NewBotButton computers={p.computers} onAdd={p.onAdd} />
+          <NewBotButton computers={p.computers} onAdd={p.onAdd} making={p.making} />
         </div>
         {[...p.pinned, ...inSection(undefined)].map(face)}
         {sections.map((s) =>
@@ -285,7 +293,7 @@ export function SimpleRoster(p: Props): React.JSX.Element {
           aria-label="Search bots"
           className="h-9 min-w-0 flex-1 rounded-full border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
         />
-        <NewBotButton computers={p.computers} onAdd={p.onAdd} />
+        <NewBotButton computers={p.computers} onAdd={p.onAdd} making={p.making} />
       </div>
       {p.pinned.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">

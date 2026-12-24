@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { handoverMessage, readHandover, takeHandover } from './finish-on-claude'
+import { carriesOn, handoverMessage, readHandover, takeHandover } from './finish-on-claude'
 
 const me = (id: string, text: string) => ({ kind: 'from-me' as const, id, text })
 const bot = (id: string, text: string) => ({ kind: 'from-bot' as const, id, text })
@@ -10,6 +10,16 @@ const ASK_FIRST =
 describe('handoverMessage', () => {
   it('is null when there is no talk at all', () => {
     expect(handoverMessage({ ...base, items: [{ kind: 'working' }] })).toBeNull()
+  })
+
+  it('says beforehand whether Chi’s last message is carried on with', () => {
+    const items = [me('1', 'List my May gigs')]
+    expect(carriesOn({ items, lastTurnByChi: true })).toBe(true)
+    expect(carriesOn({ items, lastTurnByChi: false })).toBe(false)
+    expect(carriesOn({ items: [...items, bot('2', 'Three.')], lastTurnByChi: true })).toBe(false)
+    expect(
+      carriesOn({ items: [], waiting: [{ id: 'q', text: 'And June?' }], lastTurnByChi: false })
+    ).toBe(true)
   })
 
   it('recaps the talk before Chi’s last message, then repeats it', () => {

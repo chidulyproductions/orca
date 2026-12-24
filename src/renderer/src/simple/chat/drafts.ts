@@ -11,8 +11,52 @@ export type Draft = { text: string; unsent: Unsent | null }
 
 const EMPTY: Draft = { text: '', unsent: null }
 
+const SAVED = 'simple-shell:draft:v1:'
+// The browser's store is small and shared with the settings: a pasted book stays in memory only.
+const MOST = 100_000
+
+function readSaved(): [string, Draft][] {
+  try {
+    return Object.keys(localStorage)
+      .filter((name) => name.startsWith(SAVED))
+      .flatMap((name) => {
+        const draft = parseDraft(localStorage.getItem(name) ?? '')
+        return draft ? [[name.slice(SAVED.length), draft]] : []
+      })
+  } catch {
+    return []
+  }
+}
+
+function parseDraft(raw: string): Draft | null {
+  try {
+    const saved: unknown = JSON.parse(raw)
+    if (typeof saved !== 'object' || saved === null || !('text' in saved)) {
+      return null
+    }
+    const why = 'unsent' in saved ? saved.unsent : null
+    return typeof saved.text === 'string' && saved.text
+      ? { text: saved.text, unsent: why === 'returned' || why === 'unconfirmed' ? why : null }
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** Kept for after a restart. Words that can't be saved are still in the box, so that is no error. */
+function save(key: string, draft: Draft): void {
+  try {
+    localStorage.removeItem(SAVED + key)
+    if (draft.text && draft.text.length <= MOST) {
+      localStorage.setItem(SAVED + key, JSON.stringify(draft))
+    }
+  } catch (error) {
+    console.warn('[simple] unsent words not saved', error)
+  }
+}
+
 // Outside the chat view: a message can come back up to 30 s later, when Chi is in another chat.
-const drafts = new Map<string, Draft>()
+const drafts = new Map<string, Draft>(readSaved())
 // How much of a box is messages that came back, so the next one lands after them.
 const returnedLength = new Map<string, number>()
 const listeners = new Set<() => void>()
@@ -24,6 +68,7 @@ function publish(key: string, draft: Draft): void {
     drafts.delete(key)
     returnedLength.delete(key)
   }
+  save(key, draft)
   for (const listener of listeners) {
     listener()
   }

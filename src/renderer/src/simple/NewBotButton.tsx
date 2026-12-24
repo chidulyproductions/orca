@@ -9,7 +9,7 @@ import {
 } from './orca'
 
 const LOOK =
-  'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-xl leading-none text-primary-foreground'
+  'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-xl leading-none text-primary-foreground disabled:opacity-60'
 
 const about = (c: Computer): string =>
   c.problem ??
@@ -20,28 +20,35 @@ const about = (c: Computer): string =>
 /** Makes a bot straight away while this Mac is the only computer; asks where once there is a server. */
 export function NewBotButton({
   computers,
-  onAdd
+  onAdd,
+  making
 }: {
   computers: readonly Computer[]
   onAdd: (hostId: ExecutionHostId) => void
+  /** One is on its way: another press would do nothing. */
+  making: boolean
 }): React.JSX.Element {
+  const label = making ? 'Making a bot…' : 'New bot'
+  const sign = making ? '…' : '+'
   if (computers.length < 2) {
     return (
       <button
         type="button"
         onClick={() => onAdd(LOCAL_EXECUTION_HOST_ID)}
-        aria-label="New bot"
+        disabled={making}
+        aria-label={label}
+        title={making ? label : undefined}
         className={LOOK}
       >
-        +
+        {sign}
       </button>
     )
   }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label="New bot" className={LOOK}>
-          +
+        <button type="button" disabled={making} aria-label={label} className={LOOK}>
+          {sign}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64" data-simple-new-bot-menu>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { dayOf } from './time-marks'
 
 const KEY = 'simple-shell:left-at:v1'
 
@@ -30,4 +31,15 @@ export function useLastLooked(botKey: string): number | null {
     }
   }, [botKey])
   return leftAt
+}
+
+/** When today began, also in a chat left open past midnight. */
+export function useToday(): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    // Looked at now and then: one long wait would stand still while the Mac sleeps.
+    const timer = setTimeout(() => setNow(Date.now()), 60_000)
+    return () => clearTimeout(timer)
+  }, [now])
+  return dayOf(now)
 }
