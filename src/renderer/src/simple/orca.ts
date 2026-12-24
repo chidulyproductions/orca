@@ -255,3 +255,11 @@ export {
   type AgentSessionQuestionAnswer
 } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 export { nativeChatQuestionOptionLabel } from '../../../shared/native-chat/input/questions/native-chat-question-option-label'
+export { commentOnBotItem, useBotItems } from '@/components/bots/items/use-bot-items'
+export { botItemPicksText } from '../../../shared/bots/bot-item-ask'
+export { botItemAnswersText } from '../../../shared/bots/bot-item-answer-lines'
+export { botHostTakes } from '@/components/bots/bot-host-capability'
+export {
+  BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
+  BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY
+} from '../../../shared/bot-runtime-capabilities'

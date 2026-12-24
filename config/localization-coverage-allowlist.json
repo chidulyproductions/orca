@@ -48,6 +48,10 @@
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },
   {
+    "filePath": "src/renderer/src/simple/chat/TodoQuestions.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
     "filePath": "src/renderer/src/simple/BotRulesSection.tsx",
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },

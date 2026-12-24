@@ -9,7 +9,6 @@ import {
 } from '../orca'
 import {
   answersOf,
-  dropPicks,
   keepPicks,
   keptPicks,
   pickOption,
@@ -39,7 +38,6 @@ export function QuestionCard({
   const ready = answersOf(questions, picks)
   const send = (): void => {
     if (ready && !held) {
-      dropPicks(cardId)
       onAnswer(ready.answers)
     }
   }

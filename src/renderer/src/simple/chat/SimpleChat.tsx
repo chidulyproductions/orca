@@ -38,6 +38,7 @@ import { LimitCard } from './LimitCard'
 import { OlderNote } from './OlderNote'
 import { OkCardView } from './OkCardView'
 import { RoutineCard } from './RoutineCard'
+import { TodoQuestions } from './TodoQuestions'
 import { routineCardId, type RoutineCardData } from './routine-cards'
 import { newestOf, useStickToBottom } from './stick-to-bottom'
 
@@ -380,6 +381,7 @@ function SimpleChatSession({
                   onAlways={() => chat.allowAlways(prompt)}
                 />
               ))}
+              {!offline && <TodoQuestions bot={bot} />}
               {routineCardsShown.map((card) => (
                 <RoutineCard
                   key={card.id}

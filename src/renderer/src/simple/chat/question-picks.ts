@@ -87,12 +87,10 @@ export function askedQuestions(
     : []
 }
 
-// Half-made answers, so opening another chat doesn't lose them. Gone with the window.
+// What he chose, so opening another chat or an answer that didn't go doesn't lose it. A card's id is
+// never used again. Gone with the window.
 const kept = new Map<string, Picks>()
 export const keptPicks = (cardId: string): Picks => kept.get(cardId) ?? {}
 export function keepPicks(cardId: string, picks: Picks): void {
   kept.set(cardId, picks)
-}
-export function dropPicks(cardId: string): void {
-  kept.delete(cardId)
 }
