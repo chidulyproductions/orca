@@ -152,3 +152,11 @@ export {
 } from '@/lib/files/drop/use-os-file-drop-owner'
 export { NativeChatImageAttachments } from '@/components/native-chat/media/images/NativeChatImageAttachments'
 export { clipboardEventCopiedFilePaths } from '@/components/native-chat/paste/native-chat-clipboard-payload'
+export { parseBotAvatar } from '../../../shared/bot-avatar'
+export { useBotAvatarLook } from '@/components/bots/bot-avatar-image'
+export {
+  BOT_AVATAR_ACCEPT,
+  BotAvatarIntakeFailure,
+  avatarPngFromBlob
+} from '@/components/bots/bot-avatar-intake'
+export { uploadBotAvatar } from '@/lib/bot-catalog'

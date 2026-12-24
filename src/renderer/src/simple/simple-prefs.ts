@@ -19,6 +19,10 @@ export type BotRules = {
 }
 const NO_RULES: BotRules = { ask: [], never: [] }
 
+/** A bot's outline (bot-icon.css); the first is what a bot has until Chi picks one. */
+export const BOT_SHAPES = ['square', 'circle', 'arch', 'drop', 'leaf', 'diamond'] as const
+export type BotShape = (typeof BOT_SHAPES)[number]
+
 export type SimplePrefs = {
   version: 1
   pinned: string[]
@@ -31,6 +35,8 @@ export type SimplePrefs = {
   profileName: string | null
   /** By bot (`botRefKey`). */
   botRules: Record<string, BotRules>
+  /** By bot (`botRefKey`). */
+  botShapes: Record<string, BotShape>
 }
 
 export const PREFS_KEY = 'simple-shell:prefs:v1'
@@ -42,7 +48,8 @@ export const DEFAULT_PREFS: SimplePrefs = {
   seenRoutines: [],
   routineBaselines: [],
   profileName: null,
-  botRules: {}
+  botRules: {},
+  botShapes: {}
 }
 
 const strings = (v: unknown): string[] =>
@@ -71,6 +78,18 @@ function parseBotRules(v: unknown): Record<string, BotRules> {
   )
 }
 
+function parseBotShapes(v: unknown): Record<string, BotShape> {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) {
+    return {}
+  }
+  return Object.fromEntries(
+    Object.entries(v).flatMap(([key, saved]: [string, unknown]) => {
+      const shape = BOT_SHAPES.find((known) => known === saved)
+      return shape ? [[key, shape]] : []
+    })
+  )
+}
+
 export function parseSimplePrefs(raw: string | null): SimplePrefs {
   if (!raw) {
     return DEFAULT_PREFS
@@ -90,7 +109,8 @@ export function parseSimplePrefs(raw: string | null): SimplePrefs {
       seenRoutines: strings(field(v, 'seenRoutines')),
       routineBaselines: strings(field(v, 'routineBaselines')),
       profileName: nameOrNull(field(v, 'profileName')),
-      botRules: parseBotRules(field(v, 'botRules'))
+      botRules: parseBotRules(field(v, 'botRules')),
+      botShapes: parseBotShapes(field(v, 'botShapes'))
     }
   } catch {
     return DEFAULT_PREFS
@@ -114,6 +134,14 @@ export function toggleHidden(p: SimplePrefs, key: string): SimplePrefs {
 export function toggleAdvanced(p: SimplePrefs): SimplePrefs {
   return { ...p, advanced: !p.advanced }
 }
+
+export const shapeFor = (p: Pick<SimplePrefs, 'botShapes'>, key: string): BotShape =>
+  Object.hasOwn(p.botShapes, key) ? (p.botShapes[key] ?? BOT_SHAPES[0]) : BOT_SHAPES[0]
+
+export const setBotShape = (p: SimplePrefs, key: string, shape: BotShape): SimplePrefs => ({
+  ...p,
+  botShapes: { ...p.botShapes, [key]: shape }
+})
 
 export const rulesFor = (p: Pick<SimplePrefs, 'botRules'>, key: string): BotRules =>
   Object.hasOwn(p.botRules, key) ? (p.botRules[key] ?? NO_RULES) : NO_RULES

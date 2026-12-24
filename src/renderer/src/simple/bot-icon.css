@@ -5,7 +5,47 @@
   flex-shrink: 0;
   width: var(--size);
   height: var(--size);
-  border-radius: calc(var(--size) * 0.32);
+}
+
+/* The outline is on its own layer, so the dot can sit outside it. */
+[data-simple-body] {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 32%;
+}
+
+[data-simple-body='circle'] {
+  border-radius: 50%;
+}
+
+[data-simple-body='arch'] {
+  border-radius: 50% 50% 16% 16%;
+}
+
+[data-simple-body='drop'] {
+  border-radius: 50% 8% 50% 50%;
+}
+
+[data-simple-body='leaf'] {
+  border-radius: 12% 50%;
+}
+
+[data-simple-body='diamond'] {
+  inset: 11%;
+  border-radius: 22%;
+  transform: rotate(45deg);
+}
+
+[data-simple-body] > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Turned back upright, and larger, so it still fills the corners. */
+[data-simple-body='diamond'] > img {
+  transform: rotate(-45deg) scale(1.42);
 }
 
 [data-simple-eyes] {
@@ -34,6 +74,15 @@
   inset: 0;
   border-radius: 999px;
   background: #fff;
+}
+
+[data-simple-mini] {
+  position: absolute;
+  right: calc(var(--size) * -0.2);
+  bottom: calc(var(--size) * -0.2);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
 }
 
 [data-simple-dot] {

@@ -2,6 +2,7 @@ import { BotIcon } from './BotIcon'
 import { botAction } from './bot-look'
 import { offlineText } from './computers'
 import { Tooltip, TooltipContent, TooltipTrigger, cn, type Bot } from './orca'
+import { useBotFace } from './use-bot-face'
 import { useBotStatus } from './use-bot-status'
 import { useOffline, useServerName } from './use-computers'
 
@@ -23,6 +24,7 @@ export function LiveFace({
   className
 }: Props): React.JSX.Element {
   const status = useBotStatus(bot)
+  const face = useBotFace(bot)
   const offline = useOffline(bot)
   const serverName = useServerName(bot)
   const behind = atWork && status.look !== 'working'
@@ -39,6 +41,7 @@ export function LiveFace({
             size={size}
             look={offline ? 'idle' : look}
             still={offline !== null}
+            {...face}
           />
           {(offline || look !== 'idle') && <span className="sr-only">{words}</span>}
         </span>

@@ -7,6 +7,8 @@ import {
   parseSimplePrefs,
   rulesFor,
   setAskFirst,
+  setBotShape,
+  shapeFor,
   toggleAdvanced,
   toggleHidden,
   togglePinned
@@ -29,7 +31,8 @@ describe('parseSimplePrefs', () => {
       seenRoutines: [],
       routineBaselines: [],
       profileName: null,
-      botRules: {}
+      botRules: {},
+      botShapes: {}
     })
   })
 
@@ -121,4 +124,12 @@ describe('the two rule lists of a bot', () => {
     expect(read({ a: { never: ['pwd'] } }).a?.ask).toHaveLength(8)
     expect(rulesFor(DEFAULT_PREFS, 'constructor')).toEqual({ ask: [], never: [] })
   })
+})
+
+it('keeps a shape per bot, square until picked, and drops one it doesn’t know', () => {
+  const p = setBotShape(DEFAULT_PREFS, 'a', 'leaf')
+  expect([shapeFor(p, 'a'), shapeFor(p, 'b')]).toEqual(['leaf', 'square'])
+  expect(parseSimplePrefs(JSON.stringify(p))).toEqual(p)
+  const odd = { version: 1, botShapes: { a: 'blob', b: 'drop' } }
+  expect(parseSimplePrefs(JSON.stringify(odd)).botShapes).toEqual({ b: 'drop' })
 })

@@ -23,6 +23,7 @@ import {
   type Bot
 } from './orca'
 import { BotIcon } from './BotIcon'
+import { BotLookSection } from './BotLookSection'
 import { BotRulesSection } from './BotRulesSection'
 import { BRAINS, brainChoice, currentBrain, type Brain } from './brains'
 import { OpenCodeAskBlocked } from './ensure-opencode-asks'
@@ -31,6 +32,7 @@ import { RoutinesSection } from './RoutinesSection'
 import { reportSimpleError } from './report-error'
 import { dropRecap, queueSwitchRecap } from './chat/switch-recap'
 import { switchBrain } from './switch-brain'
+import { useBotFace } from './use-bot-face'
 import { useServerName } from './use-computers'
 
 function reportBrainSwitchError(error: unknown): void {
@@ -102,6 +104,7 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
       setName(bot.name)
     }
   }
+  const face = useBotFace(bot)
   const home = useBotHome(bot)
   const serverName = useServerName(bot)
   const target = botTarget(bot)
@@ -163,7 +166,7 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
       >
         <DialogHeader className="flex-row items-center">
           <span className="mr-3 flex">
-            <BotIcon color={color} size={48} />
+            <BotIcon color={color} size={48} {...face} />
           </span>
           <DialogTitle className="sr-only">{bot.name}</DialogTitle>
           <DialogDescription className="sr-only">
@@ -210,6 +213,8 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
             />
           ))}
         </div>
+
+        <BotLookSection bot={bot} color={color} />
 
         <div className="mt-2 text-xs text-muted-foreground">Brain</div>
         <div className="flex flex-col gap-1">
