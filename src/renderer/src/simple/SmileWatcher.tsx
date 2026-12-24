@@ -6,11 +6,18 @@ import { useBotStatus } from './use-bot-status'
 const SEEN_AFTER_MS = 4000
 
 /** Keeps one bot's "done" smile, and ends it once Chi has seen its chat. Draws nothing. */
-export function SmileWatcher({ bot, open }: { bot: Bot; open: boolean }): null {
+export function SmileWatcher({
+  bot,
+  shownIn
+}: {
+  bot: Bot
+  /** The window its chat is open in; null when it isn't. */
+  shownIn: Window | null
+}): null {
   const { look, status, outcome } = useBotStatus(bot)
   const key = botRefKey(bot)
   useEffect(() => noteStatus(key, status, outcome), [key, status, outcome])
-  const seen = open && look === 'done'
+  const seen = look === 'done' ? shownIn : null
   useEffect(() => {
     if (!seen) {
       return
@@ -21,13 +28,13 @@ export function SmileWatcher({ bot, open }: { bot: Bot; open: boolean }): null {
       timer = setTimeout(() => endSmile(key), SEEN_AFTER_MS)
     }
     // Behind another app nobody sees it: the few seconds start when the window is back in front.
-    if (document.hasFocus()) {
+    if (seen.document.hasFocus()) {
       start()
     }
-    window.addEventListener('focus', start)
+    seen.addEventListener('focus', start)
     return () => {
       clearTimeout(timer)
-      window.removeEventListener('focus', start)
+      seen.removeEventListener('focus', start)
     }
   }, [seen, key])
   return null

@@ -1,4 +1,5 @@
 import { BrowserWindow, Menu, webContents } from 'electron'
+import { isSimpleChatWindow } from '../window/simple-chat-window'
 import { isNativeBrowserPopupWindow } from '../browser/guest-lifecycle/popups/presentation/native-browser-popup-windows'
 
 export type AppMenuSelectionAction = 'copy' | 'select-all'
@@ -8,7 +9,10 @@ export function resolveNativeEditTarget(
   focusedWindow: Electron.BrowserWindow
 ): Electron.WebContents | null {
   const focusedContents = webContents.getFocusedWebContents() ?? focusedWindow.webContents
-  return isNativeBrowserPopupWindow(focusedWindow) || focusedContents !== focusedWindow.webContents
+  // Fork (simple shell): a chat's own window has no Orca page in it to answer the menu.
+  return isNativeBrowserPopupWindow(focusedWindow) ||
+    isSimpleChatWindow(focusedWindow) ||
+    focusedContents !== focusedWindow.webContents
     ? focusedContents
     : null
 }

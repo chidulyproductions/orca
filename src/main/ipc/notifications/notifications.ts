@@ -13,6 +13,7 @@ import { isNotificationAttentionAcknowledgement } from '../../../shared/notifica
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setTrayAttention } from '../../tray/system-tray'
 import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
+import { isSimpleChatWindow } from '../../window/simple-chat-window'
 import { activeNotificationsById } from './native-notification-lifecycle'
 import { removeReadMacosNotifications } from './macos-notification-center'
 import type { createNotificationDeliveryService } from '../../notifications/notification-delivery-service'
@@ -189,7 +190,9 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
           createService({
             readNotificationSettings: () => store.getSettings().notifications,
             findActiveWindow: () =>
-              BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) ?? null,
+              BrowserWindow.getAllWindows().find(
+                (window) => !window.isDestroyed() && !isSimpleChatWindow(window)
+              ) ?? null,
             isWindowVisible: isMainWindowVisible,
             setTrayAttention,
             isNotificationSupported: () => Notification.isSupported(),

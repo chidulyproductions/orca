@@ -10,8 +10,11 @@ vi.mock('../orca', () => ({
   cn: (...names: unknown[]) => names.filter(Boolean).join(' '),
   connectRuntimeHostAndReloadProjects: vi.fn(),
   botRefKey: (bot: { id: string }) => bot.id,
-  useBots: () => bots
+  useBots: () => bots,
+  // Nobody is speaking.
+  useSendAfterDictation: (_room: unknown, send: () => void) => send
 }))
+vi.mock('./DictateButton', () => ({ DictateButton: () => null }))
 vi.mock('../use-bot-face', () => ({ useBotFace: () => ({ shape: 'square', picture: null }) }))
 
 const bots = vi.hoisted(() => [
@@ -53,6 +56,7 @@ function show(
       send={send}
       stop={working && { ...working, press: stop }}
       attach={attach}
+      canSpeak
     />
   )
   return screen.getByPlaceholderText<HTMLTextAreaElement>('Message Maker…')

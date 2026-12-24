@@ -24,6 +24,7 @@ const KEYS = [
   ['⌘1 to ⌘9', 'Open a bot, from the top'],
   ['⌘F', 'Find in the open chat'],
   ['@', 'Name another bot in a message'],
+  ['⌘E', 'Speak instead of typing, once it is set up'],
   ['Esc', 'Stop the bot, from the message box']
 ] as const
 

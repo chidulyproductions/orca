@@ -1,9 +1,10 @@
-import { useState, type RefObject } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { computerName, offlineText } from '../computers'
-import { cn, connectRuntimeHostAndReloadProjects } from '../orca'
+import { cn, connectRuntimeHostAndReloadProjects, useSendAfterDictation } from '../orca'
 import { reportSimpleError } from '../report-error'
 import type { Offline } from '../use-computers'
 import { AttachedFiles } from './AttachedFiles'
+import { DictateButton } from './DictateButton'
 import { setDraft, UNSENT, useDraft } from './drafts'
 import { quoteOf, setAnswering, useAnswering } from './reply'
 import { useMentions } from './use-mentions'
@@ -24,7 +25,8 @@ export function Composer({
   offline,
   send,
   stop,
-  attach
+  attach,
+  canSpeak
 }: {
   boxRef: RefObject<HTMLTextAreaElement | null>
   draftKey: string
@@ -36,6 +38,8 @@ export function Composer({
   stop: StopControl | null
   /** Null when this bot can't be given files. */
   attach: AttachControl | null
+  /** Orca listens for the main window's boxes only. */
+  canSpeak: boolean
 }): React.JSX.Element {
   const draft = useDraft(draftKey)
   const mentions = useMentions(draftKey, draft.text, boxRef)
@@ -46,7 +50,7 @@ export function Composer({
       stop.press()
     }
   }
-  const submit = (): void => {
+  const sendNow = (): void => {
     const withFiles = attach !== null && attach.files.length > 0
     // While a picture is still being saved it would be left behind.
     if ((!draft.text.trim() && !withFiles) || attach?.busy) {
@@ -66,6 +70,9 @@ export function Composer({
       setRefused(true)
     }
   }
+  const roomRef = useRef<HTMLDivElement>(null)
+  // Enter while he is still speaking waits for his last words.
+  const submit = useSendAfterDictation(roomRef, sendNow)
   const why = draft.unsent ?? (refused && draft.text ? 'returned' : null)
   return (
     <div className="shrink-0 px-6 pb-5">
@@ -98,7 +105,7 @@ export function Composer({
           <AttachedFiles files={attach.files} onRemove={attach.remove} />
         </div>
       )}
-      <div className="relative mx-auto max-w-[720px]">
+      <div ref={roomRef} className="relative mx-auto max-w-[720px]">
         {mentions.list}
         {attach && (
           <button
@@ -137,10 +144,18 @@ export function Composer({
           placeholder={`Message ${botName}…`}
           className={cn(
             'block w-full resize-none rounded-2xl border bg-background px-4 py-3 text-[15px] outline-none focus:ring-2 focus:ring-ring',
-            stop && 'pr-14',
+            stop ? 'pr-24' : 'pr-14',
             attach && 'pl-14'
           )}
         />
+        {canSpeak && (
+          <DictateButton
+            rootRef={roomRef}
+            boxRef={boxRef}
+            draftKey={draftKey}
+            besideStop={stop !== null}
+          />
+        )}
         {stop && (
           <button
             type="button"

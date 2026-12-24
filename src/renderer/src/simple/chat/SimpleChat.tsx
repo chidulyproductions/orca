@@ -11,16 +11,17 @@ import { BRAINS } from '../brains'
 import { reportSimpleError } from '../report-error'
 import { updateSimplePrefs } from '../simple-prefs-store'
 import { turnOffRoutine, useRoutineCards } from '../use-bot-routines'
-import { LiveFace } from '../LiveFace'
 import { useAskRules } from '../use-ask-rules'
 import { useOffline, useServerName } from '../use-computers'
 import { switchBrain } from '../switch-brain'
 import { useBotSessionId } from '../use-bot-session-id'
 import { useSimpleChat } from '../use-simple-chat'
 import { AskRulesLine } from './AskRulesLine'
+import { ChatHeader } from './ChatHeader'
 import { ChatItem } from './ChatItem'
 import { ChatMark } from './ChatMark'
 import { Composer } from './Composer'
+import { CouldntOpen } from './CouldntOpen'
 import { WaitingMessages } from './WaitingMessages'
 import { sendWithFiles } from './send-message'
 import { startAnswer } from './reply'
@@ -40,9 +41,6 @@ import { RoutineCard } from './RoutineCard'
 import { routineCardId, type RoutineCardData } from './routine-cards'
 import { newestOf, useStickToBottom } from './stick-to-bottom'
 
-// A constant, not inline JSX text: the apostrophe trips react/no-unescaped-entities.
-const COULDNT_OPEN = "Couldn't open this chat."
-
 type Props = {
   bot: Bot
   color: string
@@ -52,6 +50,10 @@ type Props = {
   /** ⌘F, or a press on a found chat in the list. */
   find: FindRequest | null
   onFindAnswered: () => void
+  /** The chat has a window of its own; `moveWindow` takes it back out of that. */
+  ownWindow: boolean
+  /** Into a window of its own, or back. */
+  moveWindow: () => void
 }
 
 export function SimpleChat({
@@ -60,23 +62,21 @@ export function SimpleChat({
   onOpenCard,
   onSelectBot,
   find,
-  onFindAnswered
+  onFindAnswered,
+  ownWindow,
+  moveWindow
 }: Props): React.JSX.Element {
   const session = useBotSessionId(bot)
   const sessionId = session.id
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col" data-simple-chat>
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b px-5 [-webkit-app-region:drag]">
-        {/* The header drags the window, which would swallow the hover. */}
-        <LiveFace bot={bot} color={color} size={32} className="[-webkit-app-region:no-drag]" />
-        <button
-          type="button"
-          onClick={onOpenCard}
-          className="truncate text-[16px] font-semibold hover:underline [-webkit-app-region:no-drag]"
-        >
-          {bot.name}
-        </button>
-      </header>
+      <ChatHeader
+        bot={bot}
+        color={color}
+        onOpenCard={onOpenCard}
+        ownWindow={ownWindow}
+        moveWindow={moveWindow}
+      />
       {sessionId ? (
         <SimpleChatSession
           key={sessionId}
@@ -86,18 +86,10 @@ export function SimpleChat({
           onSelectBot={onSelectBot}
           findRequest={find}
           onFindAnswered={onFindAnswered}
+          ownWindow={ownWindow}
         />
       ) : session.failed ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
-          {COULDNT_OPEN}
-          <button
-            type="button"
-            onClick={session.retry}
-            className="rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent"
-          >
-            Try again
-          </button>
-        </div>
+        <CouldntOpen retry={session.retry} />
       ) : (
         <div className="flex flex-1 items-center justify-center text-muted-foreground">
           Opening chat…
@@ -113,7 +105,8 @@ function SimpleChatSession({
   sessionId,
   onSelectBot,
   findRequest,
-  onFindAnswered
+  onFindAnswered,
+  ownWindow
 }: {
   bot: Bot
   color: string
@@ -121,6 +114,7 @@ function SimpleChatSession({
   onSelectBot: (key: string) => void
   findRequest: FindRequest | null
   onFindAnswered: () => void
+  ownWindow: boolean
 }): React.JSX.Element {
   const botKey = botRefKey(bot)
   const leftAt = useLastLooked(botKey)
@@ -427,6 +421,7 @@ function SimpleChatSession({
           send={submit}
           stop={offline ? null : chat.stop}
           attach={attach}
+          canSpeak={!ownWindow}
         />
       </div>
     </NativeChatBotKickoffContext.Provider>

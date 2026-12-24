@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   botRefKey,
@@ -13,6 +13,14 @@ import {
 import { BackgroundOk } from './BackgroundOk'
 import { BotCard } from './BotCard'
 import { BotIcon } from './BotIcon'
+import { OwnWindow } from './OwnWindow'
+import {
+  closeOwnWindow,
+  closeOwnWindows,
+  openOwnWindow,
+  showMainWindow,
+  useOwnWindows
+} from './own-windows'
 import { ProfileRow } from './ProfileRow'
 import { SimpleChat } from './chat/SimpleChat'
 import { SimpleRoster } from './SimpleRoster'
@@ -51,7 +59,6 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   // The full Orca bot; when it's deleted this finds nothing and the pane falls back to the prompt.
   const selected = bots.find((b) => botRefKey(b) === selectedKey) ?? null
   const shown = useMemo(() => [...roster.pinned, ...roster.main, ...roster.hidden], [roster])
-  const color = shown.find((b) => b.key === selectedKey)?.color ?? '#3b82f6'
   const refOf = useCallback((key: string) => bots.find((b) => botRefKey(b) === key) ?? null, [bots])
   useSaveShownColours(inputs, shown, refOf)
   // There is no search box beside the faces, so nothing may stay filtered by one.
@@ -94,6 +101,28 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
     // A card left open for the old bot must not pop up for the next one.
     setCard({ open: false, focusName: false })
   }
+  // Chats in a window of their own are still drawn from here, so they go when this does (Advanced).
+  const ownWindows = useOwnWindows()
+  useEffect(() => closeOwnWindows, [])
+  // A deleted bot has nothing left to draw.
+  useEffect(() => {
+    for (const key of ownWindows.keys()) {
+      if (refOf(key) === null) {
+        closeOwnWindow(key)
+      }
+    }
+  }, [ownWindows, refOf])
+  const colorOf = (key: string): string => shown.find((b) => b.key === key)?.color ?? '#3b82f6'
+  const moveOut = (key: string): void => {
+    if (!openOwnWindow(key)) {
+      reportSimpleError('open a window for this chat')(new Error('window refused'))
+    }
+  }
+  /** For what only the main window shows, asked for from a chat's own. */
+  const selectHere = (key: string): void => {
+    select(key)
+    showMainWindow()
+  }
   useNotificationPress(bots, select)
   const computers = useComputers()
   const onAdd = (hostId: ExecutionHostId): void => {
@@ -116,7 +145,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
     } else if (shortcut.does === 'new') {
       onAdd(LOCAL_EXECUTION_HOST_ID)
     } else if (shortcut.does === 'find') {
-      if (selectedKey !== null) {
+      if (selectedKey !== null && !ownWindows.has(selectedKey)) {
         askFind(selectedKey, null)
       }
     } else {
@@ -150,7 +179,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           bots={bots}
           selectedKey={selected ? selectedKey : null}
           onSelect={select}
-          colorOf={(k) => shown.find((b) => b.key === k)?.color ?? '#3b82f6'}
+          colorOf={colorOf}
           isPinned={(k) => prefs.pinned.includes(k)}
           isHidden={(k) => prefs.hidden.includes(k)}
           onTogglePin={(k) => updatePrefs((p) => togglePinned(p, k))}
@@ -159,6 +188,8 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           onQuery={setQuery}
           chatHits={chatHits}
           onOpenHit={(key) => {
+            // Finding works in the main window only.
+            closeOwnWindow(key)
             select(key)
             askFind(key, query.trim())
           }}
@@ -171,15 +202,40 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
         />
         <ProfileRow />
       </aside>
-      {selected ? (
+      {selected && selectedKey !== null && ownWindows.has(selectedKey) ? (
+        <main
+          className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground"
+          data-simple-moved-out
+        >
+          {selected.name} is open in its own window.
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => moveOut(selectedKey)}
+              className="rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent"
+            >
+              Show it
+            </button>
+            <button
+              type="button"
+              onClick={() => closeOwnWindow(selectedKey)}
+              className="rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent"
+            >
+              Put it back here
+            </button>
+          </div>
+        </main>
+      ) : selected && selectedKey !== null ? (
         <SimpleChat
           key={selectedKey}
           bot={selected}
-          color={color}
+          color={colorOf(selectedKey)}
           onOpenCard={() => setCard({ open: true, focusName: false })}
           onSelectBot={select}
           find={find?.key === selectedKey ? find : null}
           onFindAnswered={findAnswered}
+          ownWindow={false}
+          moveWindow={() => moveOut(selectedKey)}
         />
       ) : listFailed ? (
         <main className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
@@ -210,19 +266,49 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           Pick a bot to start chatting.
         </main>
       )}
+      {bots.map((b) => {
+        const key = botRefKey(b)
+        const into = ownWindows.get(key)
+        return (
+          into && (
+            <OwnWindow key={key} into={into} title={b.name}>
+              <SimpleChat
+                bot={b}
+                color={colorOf(key)}
+                onOpenCard={() => {
+                  selectHere(key)
+                  setCard({ open: true, focusName: false })
+                }}
+                onSelectBot={selectHere}
+                find={null}
+                onFindAnswered={findAnswered}
+                ownWindow
+                moveWindow={() => {
+                  closeOwnWindow(key)
+                  selectHere(key)
+                }}
+              />
+            </OwnWindow>
+          )
+        )
+      })}
       {/* The open chat answers for its own bot; mounting both would answer one card twice. */}
       {bots
-        .filter((b) => botRefKey(b) !== selectedKey)
+        .filter((b) => botRefKey(b) !== selectedKey && !ownWindows.has(botRefKey(b)))
         .map((b) => (
           <BackgroundOk key={botRefKey(b)} bot={b} />
         ))}
       {bots.map((b) => (
-        <SmileWatcher key={botRefKey(b)} bot={b} open={botRefKey(b) === selectedKey} />
+        <SmileWatcher
+          key={botRefKey(b)}
+          bot={b}
+          shownIn={ownWindows.get(botRefKey(b)) ?? (botRefKey(b) === selectedKey ? window : null)}
+        />
       ))}
       {selected && card.open && (
         <BotCard
           bot={selected}
-          color={color}
+          color={colorOf(botRefKey(selected))}
           open={card.open}
           focusName={card.focusName}
           onOpenChange={(open) => setCard({ open, focusName: false })}

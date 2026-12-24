@@ -39,6 +39,7 @@ import {
 import { isDocPreviewSession } from '../../browser/document-preview/doc-preview-protocol'
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
+import { openSimpleChatWindow, watchSimpleChatWindows } from '../simple-chat-window'
 import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
 import { getBrowserExtensionSessionForProfile } from '../../browser/extensions/profile-sessions/browser-extension-session-loader'
 import { isBrowserExtensionEnabledInProfile } from '../../browser/extensions/web-store/browser-extension-webstore-service'
@@ -91,7 +92,10 @@ function isAdmissibleExtensionPageAttach(profileId: string | null, src: string):
 
 export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): void {
   installNativeChatVisualGuestTheme(mainWindow)
-  installPrivilegedWindowNavigationPolicy(mainWindow.webContents)
+  installPrivilegedWindowNavigationPolicy(mainWindow.webContents, (details) =>
+    openSimpleChatWindow(details, mainWindow)
+  )
+  watchSimpleChatWindows(mainWindow, installPrivilegedWindowNavigationPolicy)
   // Why: plugin panels are frames of this renderer; same IP-handling fence as doc preview guests.
   mainWindow.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   ensureLocalBrowserWebRtcGuard()

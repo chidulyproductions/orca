@@ -9,6 +9,7 @@ import { createAppMenuQuitItems, type AppMenuQuitHandlers } from './app-menu-qui
 import { createAppMenuReloadAndDevToolsItems } from './app-menu-reload-devtools-items'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
 import { createAppWindowMenu } from './app-menu-window'
+import { simpleAdvancedItem } from './simple-advanced-item'
 
 export type AppearanceMenuState = {
   showTasksButton: boolean
@@ -274,18 +275,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       { type: 'separator' },
       labeledAppMenuRole('togglefullscreen', 'menu.toggleFullScreen', 'Toggle Full Screen'),
       { type: 'separator' },
-      {
-        label: 'Advanced (Orca)',
-        // Fork-only: flips the simple shell without adding a preload channel.
-        click: (_menuItem, window) => {
-          // Same narrowing as Reload: the clicked window when it is a BrowserWindow, else focus.
-          const target = window instanceof BrowserWindow ? window : BrowserWindow.getFocusedWindow()
-          // Why caught: a window mid-reload or closing rejects; the next click simply retries.
-          void target?.webContents
-            .executeJavaScript("window.dispatchEvent(new Event('simple-shell:toggle-advanced'))")
-            .catch(() => {})
-        }
-      },
+      simpleAdvancedItem,
       { type: 'separator' },
       appearanceSubmenu
     ]

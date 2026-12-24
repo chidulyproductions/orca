@@ -41,7 +41,8 @@ export function useMentions(
     setClosedAt(typed.start)
     setCaret(upTo.length)
     setChosen(0)
-    requestAnimationFrame(() => {
+    const shownIn = boxRef.current?.ownerDocument.defaultView ?? window
+    shownIn.requestAnimationFrame(() => {
       boxRef.current?.focus()
       boxRef.current?.setSelectionRange(upTo.length, upTo.length)
     })

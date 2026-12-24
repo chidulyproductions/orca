@@ -47,7 +47,7 @@ export {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 export { botCreateHosts, type BotCreateHost } from '@/components/bots/bot-create-hosts'
-export { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 export { useAppStore } from '@/store'
 export { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 export { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
@@ -181,3 +181,32 @@ export {
 } from '../../../shared/bots/bot-mention-context'
 export { createNonSecureContextUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 export type { BotRequestCard, BotRequestCardReading } from '../../../shared/bots/bot-request-card'
+export {
+  captureInsertionTarget,
+  insertText as insertDictatedText,
+  registerDictationComposerTarget,
+  registerDictationInputOwner
+} from '@/components/dictation/dictation-insertion-target'
+export {
+  DICTATION_CONTROL_EVENT,
+  dispatchDictationControl
+} from '@/components/dictation/dictation-control-events'
+export { useSendAfterDictation } from '@/components/dictation/use-dictation-queued-send'
+export { loadSpeechCatalog } from '@/components/dictation/speech-model-update-check'
+export {
+  isSpeechModelDownloading,
+  isSpeechModelReady
+} from '@/components/dictation/speech-model-update-target'
+export { dictationSeparators } from '../../../shared/speech/dictation/dictation-transcript-spacing'
+export {
+  favorsAccurateSpeechModel,
+  suggestSpeechModel
+} from '../../../shared/speech/models/speech-model-suggestion'
+export type { SpeechModelManifest } from '../../../shared/speech/speech-types'
+export { startSpeechModelDownload } from '@/components/settings/voice/speech-model-download'
+export {
+  handleVoiceDictationToggle,
+  voiceDictationPermissionToasts
+} from '@/components/settings/voice/voice-dictation-toggle'
+export { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
+export { PortalContainerContext } from '@/components/ui/portal-container-context'

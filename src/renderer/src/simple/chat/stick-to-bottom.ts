@@ -80,7 +80,9 @@ export function useStickToBottom(
       toEnd()
     }
     // Sizes change with no scroll event: a message growing, a card leaving, the window resized.
-    const watch = new ResizeObserver(() => {
+    // The one of the window the chat is drawn in: the main one's sleeps while that is hidden.
+    const Watcher = el.ownerDocument.defaultView?.ResizeObserver ?? ResizeObserver
+    const watch = new Watcher(() => {
       const shrank = el.scrollHeight < lastHeight.current
       lastHeight.current = el.scrollHeight
       if (following) {
