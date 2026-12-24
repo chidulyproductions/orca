@@ -52,6 +52,14 @@
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },
   {
+    "filePath": "src/renderer/src/simple/chat/ok-buttons.ts",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
+    "filePath": "src/renderer/src/simple/ImportBotDialog.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
     "filePath": "src/renderer/src/simple/BotRulesSection.tsx",
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },

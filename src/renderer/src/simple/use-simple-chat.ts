@@ -17,6 +17,7 @@ import { currentBrain } from './brains'
 import { linkedText, lookFirst, onceFor, staysChis } from './chat/before-answering'
 import { mayAnswerRequest, noteRequestAnswered } from './chat/answered-requests'
 import { alwaysFor, asksFirst, byChisRules, type AlwaysAllow } from './chat/bot-rules'
+import { savedDrafts } from './chat/email-drafts'
 import { freeBrainStop, refusedSend, type FreeStop } from './chat/free-limit'
 import { isThisBot, mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
 import { noPressAnswer } from './chat/no-press'
@@ -124,6 +125,7 @@ export function useSimpleChat(
   const botHome = ownHome?.folderPath ?? null
   const notesHome = bot.agent === 'claude' ? botHome : null
   const received = useMemo(() => receivedBotMail(messages), [messages])
+  const drafts = useMemo(() => savedDrafts(messages), [messages])
   const journal = chat.liveJournalItems
   const submissions = chat.submissions
   // Nothing is answered for Chi from a chat that is still loading or catching up: who opened the
@@ -138,7 +140,8 @@ export function useSimpleChat(
     const who = { self: { id: bot.id, hostId: bot.hostId }, bots }
     const names: MailNames = {
       recipient: (to) => mailRecipient(to, who)?.name ?? null,
-      asker: (messageId) => received.get(messageId) ?? null
+      asker: (messageId) => received.get(messageId) ?? null,
+      draft: (ref) => drafts.get(ref) ?? null
     }
     return chat.prompts.map((prompt) => {
       // A helper the bot started is not the bot: its writes stay Chi's to press, and what it asks
@@ -182,6 +185,7 @@ export function useSimpleChat(
     bot.hostId,
     bots,
     received,
+    drafts,
     here,
     serverName,
     botHome,

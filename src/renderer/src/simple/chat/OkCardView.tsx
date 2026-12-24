@@ -41,6 +41,7 @@ export function OkCardView({
       {card.summary && (
         <div className="mt-2 whitespace-pre-wrap border-l-2 pl-3 text-[15px]">{card.summary}</div>
       )}
+      {card.note && <div className="mt-2 text-xs text-muted-foreground">{card.note}</div>}
       {card.detail && (
         <button
           type="button"

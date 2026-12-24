@@ -1,4 +1,7 @@
 import type { AgentJournalQuestion, StructuredPromptItem } from '../orca'
+import { emailCard } from './email-card'
+import type { SavedDraft } from './email-drafts'
+import { approvalButtons, ownLabels, type OkButton } from './ok-buttons'
 import { readBotMailCommand, type BotMailCommand } from './bot-mail-command'
 import { readBotOfferCommand, type BotOfferCommand } from './bot-offer-command'
 import { freeFileAsk, readFileAsk, type FileAsk } from './file-ask'
@@ -10,7 +13,6 @@ import { readOwnFileWrite } from './own-files'
 import { readOwnFolderCommand, type OwnFolders } from './own-folder-command'
 import { askedQuestions } from './question-picks'
 
-export type OkButton = { optionId: string; label: string; primary: boolean }
 export type OkCard = {
   id: string
   text: string
@@ -21,6 +23,8 @@ export type OkCard = {
   warning?: string
   /** What the bot asks, when it takes more than one press: several questions, or his own words. */
   questions?: AgentJournalQuestion[]
+  /** What else to know before pressing, below `summary`. */
+  note?: string
   /** No buttons the simple window can offer: the card points Chi to Advanced instead. */
   openAdvanced?: true
   /** What is being sent or suggested, always in view (bot mail and bot offers only): it must not
@@ -49,31 +53,15 @@ export type OkCard = {
   allowOnceId?: string
 }
 
-/** Names for a mail card. Both answer null when the window doesn't know. */
+/** What the chat knows that a card's command only refers to. Each answers null when the window doesn't know. */
 export type MailNames = {
   /** The bot a `bot:<name or id>` address means. */
   recipient: (to: string) => string | null
   /** The bot that sent the mail with this id into this chat. */
   asker: (messageId: string) => string | null
+  /** The email this chat last saved under a Gmail draft's ref. */
+  draft?: (ref: string) => SavedDraft | null
 }
-
-type Option = { id: string; label: string; intent?: string }
-
-// "Allow always" is left out on purpose: the simple window only ever approves one action at a time.
-function approvalButtons(options: readonly Option[]): OkButton[] {
-  const ok = options.find((o) => o.intent === 'allow_once')
-  const dismiss = options.find((o) => o.intent === 'reject_once')
-  if (ok || dismiss) {
-    return [
-      ...(ok ? [{ optionId: ok.id, label: 'OK', primary: true }] : []),
-      ...(dismiss ? [{ optionId: dismiss.id, label: 'Dismiss', primary: !ok }] : [])
-    ]
-  }
-  return ownLabels(options)
-}
-
-const ownLabels = (options: readonly Option[]): OkButton[] =>
-  options.map((o, i) => ({ optionId: o.id, label: o.label, primary: i === 0 }))
 
 // A pending prompt keeps the chat busy, so hiding one would leave an orange dot and no card.
 const advancedCard = (id: string, detail: string | null): OkCard => ({
@@ -311,6 +299,10 @@ export function okCardOf(
       if (mail) {
         const worded = mailCard(mail, names)
         return { id: prompt.itemId, ...worded, detail: command, buttons, mail, ...answer }
+      }
+      const email = emailCard(command, buttons, (ref) => names?.draft?.(ref) ?? null)
+      if (email) {
+        return { id: prompt.itemId, detail: command, ...email }
       }
       const plain = askedForAPlainReason(body) ? answer : {}
       const offer = readBotOfferCommand(command)
