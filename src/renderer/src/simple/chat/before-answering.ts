@@ -12,21 +12,6 @@ import { commandOf, type OkCard } from './ok-cards'
 import { ownFileIsReal, ownFolderIsReal, type ListedEntry } from './own-file-links'
 import { LIST_AFTER_FOLDER_GOES } from './own-folder-command'
 
-// One answer without a press per request, for as long as the window is open: the request's id (with
-// its chat) and the card that used it. Shared by the open chat and the background watcher, so a bot
-// can't answer the same request over and over, each answer waking the bot that asked. A routine
-// counts the same way, by its turn: one message from Chi sets up one routine, a second one asks.
-const answeredRequests = new Map<string, string>()
-
-export function mayAnswerRequest(sessionId: string, messageId: string, cardKey: string): boolean {
-  const used = answeredRequests.get(`${sessionId}:${messageId}`)
-  return used === undefined || used === cardKey
-}
-
-export function noteRequestAnswered(sessionId: string, messageId: string, cardKey: string): void {
-  answeredRequests.set(`${sessionId}:${messageId}`, cardKey)
-}
-
 /** What a card that goes without a press may use up only once; null for the rest. */
 export function onceFor(card: OkCard, prompt: StructuredPromptItem): string | null {
   if (card.mail?.kind === 'reply') {

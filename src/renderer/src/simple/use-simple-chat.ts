@@ -14,14 +14,8 @@ import {
 } from './orca'
 import { useOwnFilesPageOpen } from './bot-screen'
 import { currentBrain } from './brains'
-import {
-  linkedText,
-  lookFirst,
-  mayAnswerRequest,
-  noteRequestAnswered,
-  onceFor,
-  staysChis
-} from './chat/before-answering'
+import { linkedText, lookFirst, onceFor, staysChis } from './chat/before-answering'
+import { mayAnswerRequest, noteRequestAnswered } from './chat/answered-requests'
 import { alwaysFor, asksFirst, byChisRules, type AlwaysAllow } from './chat/bot-rules'
 import { freeBrainStop, refusedSend, type FreeStop } from './chat/free-limit'
 import { isThisBot, mailFlowsWithoutOk, mailRecipient, receivedBotMail } from './chat/bot-mail-ok'
