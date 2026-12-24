@@ -6,8 +6,10 @@ import {
   readBotHostListFailed,
   refreshBots,
   subscribeToBotCatalog,
+  useBotGroups,
   useBots,
   useHasBot,
+  type BotGroup,
   type ExecutionHostId
 } from './orca'
 import { BackgroundOk } from './BackgroundOk'
@@ -23,6 +25,10 @@ import {
 } from './own-windows'
 import { ProfileRow } from './ProfileRow'
 import { SimpleChat } from './chat/SimpleChat'
+import { GroupChat } from './groups/GroupChat'
+import { GroupDialog } from './groups/GroupDialog'
+import { GroupList } from './groups/GroupList'
+import { groupKey, isGroupKey } from './groups/group-rows'
 import { SimpleRoster } from './SimpleRoster'
 import { SmileWatcher } from './SmileWatcher'
 import { makeBot } from './create-bot'
@@ -113,6 +119,12 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
     }
   }, [ownWindows, refOf])
   const colorOf = (key: string): string => shown.find((b) => b.key === key)?.color ?? '#3b82f6'
+  const colorOfId = (id: string): string =>
+    colorOf(botRefKey({ hostId: LOCAL_EXECUTION_HOST_ID, id }))
+  const groups = useBotGroups()
+  const group = groups.find((g) => groupKey(g) === selectedKey) ?? null
+  // The group being made (null) or changed.
+  const [groupCard, setGroupCard] = useState<{ group: BotGroup | null } | null>(null)
   const moveOut = (key: string): void => {
     if (!openOwnWindow(key)) {
       reportSimpleError('open a window for this chat')(new Error('window refused'))
@@ -123,7 +135,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
     select(key)
     showMainWindow()
   }
-  useNotificationPress(bots, select)
+  useNotificationPress(bots, select, groups)
   const computers = useComputers()
   const onAdd = (hostId: ExecutionHostId): void => {
     add(
@@ -145,7 +157,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
     } else if (shortcut.does === 'new') {
       onAdd(LOCAL_EXECUTION_HOST_ID)
     } else if (shortcut.does === 'find') {
-      if (selectedKey !== null && !ownWindows.has(selectedKey)) {
+      if (selectedKey !== null && !isGroupKey(selectedKey) && !ownWindows.has(selectedKey)) {
         askFind(selectedKey, null)
       }
     } else {
@@ -195,6 +207,16 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           }}
           computers={computers}
           onAdd={onAdd}
+          groups={
+            <GroupList
+              narrow={prefs.narrow}
+              query={searched}
+              selectedKey={selectedKey}
+              colorOf={colorOfId}
+              onSelect={select}
+              onNew={() => setGroupCard({ group: null })}
+            />
+          }
           onRename={(k) => {
             setSelectedKey(k)
             setCard({ open: true, focusName: true })
@@ -202,7 +224,14 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
         />
         <ProfileRow />
       </aside>
-      {selected && selectedKey !== null && ownWindows.has(selectedKey) ? (
+      {group ? (
+        <GroupChat
+          key={selectedKey}
+          group={group}
+          colorOf={colorOfId}
+          onEdit={() => setGroupCard({ group })}
+        />
+      ) : selected && selectedKey !== null && ownWindows.has(selectedKey) ? (
         <main
           className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground"
           data-simple-moved-out
@@ -305,6 +334,9 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           shownIn={ownWindows.get(botRefKey(b)) ?? (botRefKey(b) === selectedKey ? window : null)}
         />
       ))}
+      {groupCard && (
+        <GroupDialog {...groupCard} onClose={() => setGroupCard(null)} onMade={select} />
+      )}
       {selected && card.open && (
         <BotCard
           bot={selected}

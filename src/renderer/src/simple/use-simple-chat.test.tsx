@@ -90,6 +90,19 @@ function chatOpenedBy(typedBy: object, said = 'Make me a gig bot'): void {
   }
 }
 
+it('leaves every card to Chi in a group, his own rules and words or not', async () => {
+  chatOpenedBy({ by: 'host' })
+  // The same card goes without a press in the bot's own chat.
+  const own = renderHook(() => useSimpleChat(bot, 'own-chat'))
+  await waitFor(() => expect(world.respond).toHaveBeenCalledTimes(1))
+  own.unmount()
+  world.respond.mockClear()
+  const room = renderHook(() => useSimpleChat(bot, 'in-group', null, true))
+  await act(async () => undefined)
+  expect(room.result.current.cards).toHaveLength(1)
+  expect(world.respond).not.toHaveBeenCalled()
+})
+
 it('answers a bot offer once, with no card, in a turn Chi typed', () => {
   chatOpenedBy({ by: 'host' })
   const { result, rerender } = renderHook(() => useSimpleChat(bot, 's1'))

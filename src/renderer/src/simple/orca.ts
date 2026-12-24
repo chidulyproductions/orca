@@ -210,3 +210,24 @@ export {
 } from '@/components/settings/voice/voice-dictation-toggle'
 export { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
 export { PortalContainerContext } from '@/components/ui/portal-container-context'
+export { useBotGroups } from '@/lib/bot-group-list'
+export { refreshBotGroups } from '@/lib/bot-group-list'
+export { callBotGroupRpc } from '@/lib/bot-group-rpc'
+export { useBotGroupTranscript } from '@/components/bots/use-bot-group-transcript'
+export { useBotGroupDelete } from '@/components/bots/use-bot-group-delete'
+export { botErrorText } from '@/components/bots/bot-presentation'
+export { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
+export {
+  botGroupCompletedReply,
+  botGroupSavedTurnNoReplyKind,
+  botGroupTurnHasSavedEnd,
+  botGroupTurnReplyText,
+  type BotGroup,
+  type BotGroupMember,
+  type BotGroupMessage,
+  type BotGroupTurn
+} from '../../../shared/bots/bot-group'
+export {
+  botGroupRoomTimeline,
+  type BotGroupRoomRow
+} from '../../../shared/bots/bot-group-room-order'

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Bot } from './orca'
+import { chatPaneKey, type Bot, type BotGroup } from './orca'
 import { useNotificationPress } from './use-notification-press'
 
 let press: (event: object) => void = () => undefined
@@ -38,4 +38,14 @@ it('opens neither of two bots it can’t tell apart', () => {
   renderHook(() => useNotificationPress([bot('a'), bot('a', 'ssh:x')], open))
   press({ worktreeId: 'folder:f-a', tabId: 't', paneKey: 't:l', userInitiated: true })
   expect(open).not.toHaveBeenCalled()
+})
+
+it('opens the group when a bot asks from there, not the bot’s own chat', () => {
+  const open = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only the id and members.
+  const group = { id: 'g1', members: [{ botId: 'a', sessionId: 's1' }] } as BotGroup
+  renderHook(() => useNotificationPress([bot('a')], open, [group]))
+  const paneKey = chatPaneKey('s1')
+  press({ worktreeId: 'folder:f-a', tabId: 't', paneKey, userInitiated: true })
+  expect(open).toHaveBeenCalledExactlyOnceWith('group:g1')
 })

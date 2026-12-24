@@ -46,7 +46,10 @@ export function useSimpleChat(
   bot: Bot,
   sessionId: string,
   /** When Chi last looked at this chat, for the "New" line; the background has no use for it. */
-  leftAt: number | null = null
+  leftAt: number | null = null,
+  /** In a group: every card is Chi's to press, whatever rules he has. The words that reach a bot
+   *  there quote other bots, so nothing in them can be read as his asking. */
+  asksAll = false
 ): WhileWorking & {
   items: SimpleChatItem[]
   /** Orca's own rows behind `items`, for when each was said. */
@@ -170,8 +173,10 @@ export function useSimpleChat(
       const used = once !== null && !mayAnswerRequest(sessionId, once, key)
       const goes = flowsWith !== null && !used && !staysChis(card, own, words, journal)
       const always = alwaysFor(prompt, card, home)
-      const answer = byChisRules(card, rules, goes ? flowsWith : null, caughtUp ? always : null)
-      return { card, prompt, key, once, flowsWith: answer, always }
+      const answer = asksAll
+        ? null
+        : byChisRules(card, rules, goes ? flowsWith : null, caughtUp ? always : null)
+      return { card, prompt, key, once, flowsWith: answer, always: asksAll ? null : always }
     })
   }, [
     chat.prompts,
@@ -187,7 +192,8 @@ export function useSimpleChat(
     serverName,
     botHome,
     notesHome,
-    rules
+    rules,
+    asksAll
   ])
   // What needs no press is answered once, here. One that didn't go (refused, failed, or still
   // waiting after a while) comes back as an ordinary card, so nothing is ever stuck behind a card

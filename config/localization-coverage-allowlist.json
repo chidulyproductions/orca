@@ -632,5 +632,29 @@
   {
     "filePath": "src/renderer/src/simple/chat/CouldntOpen.tsx",
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
+    "filePath": "src/renderer/src/simple/groups/GroupChat.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
+    "filePath": "src/renderer/src/simple/groups/GroupDialog.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
+    "filePath": "src/renderer/src/simple/groups/GroupList.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
+    "filePath": "src/renderer/src/simple/groups/MemberCards.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
+    "filePath": "src/renderer/src/simple/groups/SaidText.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
+    "filePath": "src/renderer/src/simple/groups/group-rows.ts",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   }
 ]

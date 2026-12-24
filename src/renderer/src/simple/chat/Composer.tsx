@@ -1,6 +1,6 @@
 import { useRef, useState, type RefObject } from 'react'
 import { computerName, offlineText } from '../computers'
-import { cn, connectRuntimeHostAndReloadProjects, useSendAfterDictation } from '../orca'
+import { cn, connectRuntimeHostAndReloadProjects, useSendAfterDictation, type Bot } from '../orca'
 import { reportSimpleError } from '../report-error'
 import type { Offline } from '../use-computers'
 import { AttachedFiles } from './AttachedFiles'
@@ -26,7 +26,8 @@ export function Composer({
   send,
   stop,
   attach,
-  canSpeak
+  canSpeak,
+  among
 }: {
   boxRef: RefObject<HTMLTextAreaElement | null>
   draftKey: string
@@ -40,9 +41,11 @@ export function Composer({
   attach: AttachControl | null
   /** Orca listens for the main window's boxes only. */
   canSpeak: boolean
+  /** The bots of a group, for @. */
+  among?: readonly Bot[]
 }): React.JSX.Element {
   const draft = useDraft(draftKey)
-  const mentions = useMentions(draftKey, draft.text, boxRef)
+  const mentions = useMentions(draftKey, draft.text, boxRef, among)
   const answered = useAnswering(draftKey)
   const [refused, setRefused] = useState(false)
   const pressStop = (): void => {

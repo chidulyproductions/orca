@@ -11,7 +11,9 @@ const MOST = 6
 export function useMentions(
   botKey: string,
   text: string,
-  boxRef: RefObject<HTMLTextAreaElement | null>
+  boxRef: RefObject<HTMLTextAreaElement | null>,
+  /** The bots of a group; in one bot's chat, the others it can be told about. */
+  among?: readonly Bot[]
 ): {
   list: React.JSX.Element | null
   /** True when the key was the list's own. */
@@ -29,7 +31,7 @@ export function useMentions(
   const typed = caret === null ? null : mentionAt(text, caret)
   const found =
     typed && typed.start !== closedAt
-      ? botsMatching(mentionable(bots, botKey), typed.query).slice(0, MOST)
+      ? botsMatching(among ?? mentionable(bots, botKey), typed.query).slice(0, MOST)
       : []
   const at = Math.min(chosen, found.length - 1)
   const pick = (bot: Bot): void => {

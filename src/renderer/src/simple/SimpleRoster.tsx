@@ -46,6 +46,8 @@ type Props = {
   computers: readonly Computer[]
   onAdd: (hostId: ExecutionHostId) => void
   onRename: (key: string) => void
+  /** The groups, drawn between the bots and the hidden ones. */
+  groups: React.ReactNode
 }
 
 function Face({
@@ -266,6 +268,7 @@ export function SimpleRoster(p: Props): React.JSX.Element {
             </Fragment>
           )
         )}
+        {p.groups}
         {p.hidden.length > 0 && <hr className="my-2 w-8" aria-label="Hidden Bots" />}
         {p.hidden.map(face)}
       </nav>
@@ -314,6 +317,7 @@ export function SimpleRoster(p: Props): React.JSX.Element {
           </Fragment>
         )
       )}
+      {p.groups}
       {p.hidden.length > 0 && (
         <>
           <div className="mt-4 px-2 text-xs text-muted-foreground">Hidden Bots</div>
