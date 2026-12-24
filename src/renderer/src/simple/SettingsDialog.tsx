@@ -31,10 +31,13 @@ const KEYS = [
 /** What Chi can set for the whole window. A bot's own settings are on its card. */
 export function SettingsDialog({
   open,
-  onOpenChange
+  onOpenChange,
+  onImport
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Bringing a bot over from another app. */
+  onImport: () => void
 }): React.JSX.Element {
   const { narrow } = useSimplePrefsState()
   const settings = useAppStore((s) => s.settings)
@@ -123,6 +126,16 @@ export function SettingsDialog({
               </div>
             ))}
           </dl>
+        </Part>
+
+        <Part title="From another app">
+          <button
+            type="button"
+            onClick={onImport}
+            className="self-start rounded-full border px-3 py-1 text-sm hover:bg-accent"
+          >
+            Bring a bot over…
+          </button>
         </Part>
 
         <Part title="Everything else">

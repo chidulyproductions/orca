@@ -30,7 +30,7 @@ afterEach(() => {
 })
 
 it('changes one notification and leaves the rest of Orca’s own as they were', () => {
-  render(<SettingsDialog open onOpenChange={vi.fn()} />)
+  render(<SettingsDialog open onOpenChange={vi.fn()} onImport={vi.fn()} />)
   fireEvent.click(screen.getByLabelText('When a bot finishes'))
   expect(updateSettings).toHaveBeenCalledWith({
     notifications: { ...notifications, agentTaskComplete: false }
@@ -39,7 +39,7 @@ it('changes one notification and leaves the rest of Orca’s own as they were', 
 
 it('turns notifications back on when they were all off', () => {
   settings.now = { theme: 'system', notifications: { ...notifications, enabled: false } }
-  render(<SettingsDialog open onOpenChange={vi.fn()} />)
+  render(<SettingsDialog open onOpenChange={vi.fn()} onImport={vi.fn()} />)
   const finishes = screen.getByLabelText<HTMLInputElement>('When a bot finishes')
   expect(finishes.checked).toBe(false)
   fireEvent.click(finishes)
@@ -55,7 +55,7 @@ it('turns notifications back on when they were all off', () => {
 })
 
 it('holds two quick changes, though the first isn’t saved yet', () => {
-  render(<SettingsDialog open onOpenChange={vi.fn()} />)
+  render(<SettingsDialog open onOpenChange={vi.fn()} onImport={vi.fn()} />)
   fireEvent.click(screen.getByLabelText('When a bot finishes'))
   fireEvent.click(screen.getByLabelText('When a bot needs you'))
   expect(updateSettings).toHaveBeenLastCalledWith({
@@ -64,7 +64,7 @@ it('holds two quick changes, though the first isn’t saved yet', () => {
 })
 
 it('saves the look, the name as it is typed, and the narrow list', () => {
-  render(<SettingsDialog open onOpenChange={vi.fn()} />)
+  render(<SettingsDialog open onOpenChange={vi.fn()} onImport={vi.fn()} />)
   fireEvent.click(screen.getByLabelText('Dark'))
   expect(updateSettings).toHaveBeenCalledWith({ theme: 'dark' })
   const name = screen.getByLabelText('Your name')

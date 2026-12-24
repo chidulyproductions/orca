@@ -263,3 +263,5 @@ export {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY
 } from '../../../shared/bot-runtime-capabilities'
+export { BOT_IMPORT_REPLY_FILE, BOT_IMPORT_REPLY_MAX } from '../../../shared/bots/bot-import'
+export { BOT_NAME_MAX_LENGTH } from '../../../shared/bot-types'

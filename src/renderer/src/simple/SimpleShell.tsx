@@ -17,6 +17,7 @@ import { BackgroundOk } from './BackgroundOk'
 import { BotCard } from './BotCard'
 import { BotIcon } from './BotIcon'
 import { BotPages, BotScreen } from './BotScreens'
+import { ImportBotDialog, forgetImport } from './ImportBotDialog'
 import { OwnWindow } from './OwnWindow'
 import {
   closeOwnWindow,
@@ -79,14 +80,15 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   const findAnswered = useCallback(() => setFind(null), [])
   // One create at a time: a double-click must not make two bots.
   const adding = useRef(false)
+  const [importing, setImporting] = useState(false)
   // Chained, not try/finally: the React Compiler skips a component that has a finally clause.
-  const add = (hostId: ExecutionHostId, name: string, pin: boolean): void => {
+  const add = (hostId: ExecutionHostId, name: string, pin: boolean, oldBotSaid?: string): void => {
     if (adding.current) {
       return
     }
     adding.current = true
     // Colours a make-bot offer is giving out right now count too, so two new bots never match.
-    makeBot(hostId, name, [...shown.map((b) => b.color), ...coloursBeingMade()])
+    makeBot(hostId, name, [...shown.map((b) => b.color), ...coloursBeingMade()], oldBotSaid)
       .then((bot) => {
         const key = botRefKey(bot)
         // Anything it sets up before Chi first opens it is new: it gets a routine card.
@@ -97,6 +99,10 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
         setQuery('')
         setSelectedKey(key)
         setCard({ open: false, focusName: false })
+        if (oldBotSaid !== undefined) {
+          forgetImport()
+          setImporting(false)
+        }
       })
       .catch(reportSimpleError('make the bot'))
       .finally(() => {
@@ -226,7 +232,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
             setCard({ open: true, focusName: true })
           }}
         />
-        <ProfileRow />
+        <ProfileRow onImport={() => setImporting(true)} />
       </aside>
       {group ? (
         <GroupChat
@@ -345,6 +351,13 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           shownIn={ownWindows.get(botRefKey(b)) ?? (botRefKey(b) === selectedKey ? window : null)}
         />
       ))}
+      {importing && (
+        <ImportBotDialog
+          taken={bots.map((b) => b.name)}
+          onClose={() => setImporting(false)}
+          onMake={(name, said) => add(LOCAL_EXECUTION_HOST_ID, name, false, said)}
+        />
+      )}
       {groupCard && (
         <GroupDialog {...groupCard} onClose={() => setGroupCard(null)} onMade={select} />
       )}

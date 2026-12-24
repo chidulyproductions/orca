@@ -6,7 +6,7 @@ import { setNarrow } from './simple-prefs'
 import { updateSimplePrefs, useSimplePrefsState } from './simple-prefs-store'
 
 /** Design §3: Chi's name and picture at the bottom. The picture is his initial for now (custom icons: TODOS). */
-export function ProfileRow(): React.JSX.Element {
+export function ProfileRow({ onImport }: { onImport: () => void }): React.JSX.Element {
   const { profileName, narrow } = useSimplePrefsState()
   const name = profileName ?? 'You'
   const [settings, setSettings] = useState(false)
@@ -93,7 +93,14 @@ export function ProfileRow(): React.JSX.Element {
         )}
         {width}
       </span>
-      <SettingsDialog open={settings} onOpenChange={setSettings} />
+      <SettingsDialog
+        open={settings}
+        onOpenChange={setSettings}
+        onImport={() => {
+          setSettings(false)
+          onImport()
+        }}
+      />
     </div>
   )
 }
