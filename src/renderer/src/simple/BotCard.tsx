@@ -30,6 +30,7 @@ import { OpenCodeAskBlocked } from './ensure-opencode-asks'
 import { FilesSection } from './FilesSection'
 import { RAINBOW } from './rainbow'
 import { RoutinesSection } from './RoutinesSection'
+import { SkillsSection } from './SkillsSection'
 import { reportSimpleError } from './report-error'
 import { dropRecap, queueSwitchRecap } from './chat/switch-recap'
 import { switchBrain } from './switch-brain'
@@ -314,6 +315,7 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
         </select>
         <BotHostedAddProjectDialog field={field} />
         <FilesSection bot={bot} />
+        <SkillsSection bot={bot} />
         <RoutinesSection bot={bot} />
         <BotRulesSection bot={bot} />
       </DialogContent>
