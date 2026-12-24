@@ -7,7 +7,6 @@ import {
   nativeChatBotCardsOf,
   stripQuietBotMarker,
   type BotCreateOfferRecord,
-  type BotImportDone,
   type BotImportPlan,
   type NativeChatBlockBotCard,
   type NativeChatBotCardBlock,
@@ -15,8 +14,10 @@ import {
 } from '../orca'
 import { botMailText } from './bot-mail-text'
 import { readHandover } from './finish-on-claude'
+import { onOneLine } from './import-done-lines'
 import { notesLines } from './notes-lines'
 import { readAttached } from './attached'
+import { isRestartNote } from './restart-note'
 import { startsAfresh } from './time-marks'
 import type { OfferTurn } from './turn-by-chi'
 
@@ -67,6 +68,8 @@ export type SimpleChatItem =
   /** A card of Orca's own that works as it is in this window: connecting Google. `line`: Orca's
    *  words for it, for when its bot can't be read. */
   | { kind: 'connect-google'; id: string; messageId: string; card: GoogleCard; line: string }
+  /** Orca couldn't have the bot carry on after a restart. */
+  | { kind: 'not-resumed'; id: string }
   /** An Orca bot card (another connector's offer…) the simple window can't draw. */
   | { kind: 'needs-you'; id: string; text: string }
   /** The recap sent to Claude when a free brain ran out: Chi didn't type it, so it is a quiet line. */
@@ -154,24 +157,10 @@ function routineFailure(m: NativeChatMessage, ran: ReadonlySet<string>): string 
     : null
 }
 
-/** The bot writes these, so a line break in one could pass for a line of the window's own. */
-const flat = (value: string): string => value.replace(/\s+/g, ' ')
-const onOneLine = (done: BotImportDone): BotImportDone => ({
-  ...done,
-  app: flat(done.app),
-  name: flat(done.name),
-  created: done.created.map((c) => ({
-    ...c,
-    what: flat(c.what),
-    ...(c.detail === undefined ? {} : { detail: flat(c.detail) })
-  })),
-  stayed: done.stayed.map(flat)
-})
-
 const noCard = (): boolean => false
 
 /** Chi's own message: not a slash command, agent-to-agent mail, something relayed from
- *  Slack/Discord, a special delivery, Orca's own notice or a routine run. */
+ *  Slack/Discord, a special delivery, Orca's own notice or restart note, or a routine run. */
 function typedByChi(m: NativeChatMessage): boolean {
   return (
     m.role === 'user' &&
@@ -180,13 +169,15 @@ function typedByChi(m: NativeChatMessage): boolean {
     !m.asker &&
     !m.sentAs &&
     !m.orcaNotice &&
-    !m.automationRun
+    !m.automationRun &&
+    !isRestartNote(words(m, noCard))
   )
 }
 
-/** A user-side row that starts a turn. Answering an OK card is not a new turn. */
+/** A user-side row that starts a turn. Answering an OK card is not a new turn, and after a restart
+ *  Orca has the bot carry on with the one it was in. */
 const startsTurn = (m: NativeChatMessage): boolean =>
-  m.role === 'user' && m.orcaNotice !== 'card-answer'
+  m.role === 'user' && m.orcaNotice !== 'card-answer' && !isRestartNote(words(m, noCard))
 
 /** Whether Chi himself started the turn this row opens. The handover is sent by the window, not
  *  typed by Chi, so its turn never counts as his (nothing it leads to is made without a press). */
@@ -275,7 +266,10 @@ export function simplifyChat(
       // Orca's own notes to the bot stay out, as before.
       const said =
         m.from?.orchestration?.message === 'mail-notice' ? mailText(m.blocks, m.from) : ''
-      if (m.from && said) {
+      if (m.unsent && isRestartNote(words(m, noCard))) {
+        // Orca's own line about it is a system row, which this window never draws.
+        items.push({ kind: 'not-resumed', id: m.id })
+      } else if (m.from && said) {
         items.push({ kind: 'from-other-bot', id: m.id, botName: mailSender(m.from), text: said })
       }
     } else {

@@ -1,5 +1,6 @@
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff, isQuietBotResult } from './orca'
 import { readHandover } from './chat/finish-on-claude'
+import { isRestartLine } from './chat/restart-note'
 
 // Pure helpers over a host status summary. Kept structural (not Orca's summary type) so they
 // stay testable.
@@ -53,7 +54,7 @@ function mailPreview(prompt: string): string | null {
 }
 
 /** The bot's last reply; "You: <prompt>" only before it has replied, and never for Orca's kickoff,
- *  another bot's mail, a brain-switch recap or Orca's `NO_REPLY` marker. */
+ *  another bot's mail, a brain-switch recap, its restart note or Orca's `NO_REPLY` marker. */
 export function summaryPreview(s: SummaryLike | undefined): string | null {
   const reply = oneLine(s?.lastAssistantMessage)
   if (reply && !isQuietBotResult(reply)) {
@@ -66,6 +67,9 @@ export function summaryPreview(s: SummaryLike | undefined): string | null {
   // The window's own recap to a new brain: Chi never typed it. True even if the brain never answers.
   if (readHandover(prompt)) {
     return 'Switched to a new brain'
+  }
+  if (isRestartLine(prompt)) {
+    return 'Picking up after a restart'
   }
   return mailPreview(prompt) ?? `You: ${prompt}`
 }

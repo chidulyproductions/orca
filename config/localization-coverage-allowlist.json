@@ -1,5 +1,9 @@
 [
   {
+    "filePath": "src/renderer/src/simple/chat/restart-note.ts",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
     "filePath": "src/renderer/src/simple/picture-saves.ts",
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },

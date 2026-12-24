@@ -28,6 +28,8 @@ export type SimplePrefs = {
   pinned: string[]
   hidden: string[]
   advanced: boolean
+  /** The list of bots shows only their faces. */
+  narrow: boolean
   /** Routine cards Chi has seen or answered (`<automationId>@<hash>`, see routineCardId). */
   seenRoutines: string[]
   /** Bots whose existing routines were marked seen the first time the window read them. */
@@ -45,6 +47,7 @@ export const DEFAULT_PREFS: SimplePrefs = {
   pinned: [],
   hidden: [],
   advanced: false,
+  narrow: false,
   seenRoutines: [],
   routineBaselines: [],
   profileName: null,
@@ -106,6 +109,7 @@ export function parseSimplePrefs(raw: string | null): SimplePrefs {
       // The toggles keep the lists disjoint; hand-edited or older data may not, and pinned wins.
       hidden: strings(field(v, 'hidden')).filter((k) => !pinned.includes(k)),
       advanced: field(v, 'advanced') === true,
+      narrow: field(v, 'narrow') === true,
       seenRoutines: strings(field(v, 'seenRoutines')),
       routineBaselines: strings(field(v, 'routineBaselines')),
       profileName: nameOrNull(field(v, 'profileName')),
@@ -134,6 +138,8 @@ export function toggleHidden(p: SimplePrefs, key: string): SimplePrefs {
 export function toggleAdvanced(p: SimplePrefs): SimplePrefs {
   return { ...p, advanced: !p.advanced }
 }
+
+export const setNarrow = (p: SimplePrefs, narrow: boolean): SimplePrefs => ({ ...p, narrow })
 
 export const shapeFor = (p: Pick<SimplePrefs, 'botShapes'>, key: string): BotShape =>
   Object.hasOwn(p.botShapes, key) ? (p.botShapes[key] ?? BOT_SHAPES[0]) : BOT_SHAPES[0]

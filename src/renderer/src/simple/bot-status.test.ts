@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { summaryPreview, summaryStuck } from './bot-status'
+import {
+  AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+  AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
+} from './orca'
 
 describe('summaryStuck', () => {
   it('is false with no summary or a clean one', () => {
@@ -43,6 +47,16 @@ describe('summaryPreview', () => {
         latestPrompt: 'I’m moving this over from DeepSeek, which ran out for today. Here’s where'
       })
     ).toBe('Switched to a new brain')
+  })
+  it('never shows Orca’s restart note as something Chi said, cut short or not', () => {
+    for (const latestPrompt of [
+      AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE,
+      AGENT_SESSION_RESTART_CONTINUATION_MESSAGE.slice(0, 80)
+    ]) {
+      expect(summaryPreview({ latestPrompt })).toBe('Picking up after a restart')
+    }
+    const asked = `${AGENT_SESSION_RESTART_CONTINUATION_MESSAGE} What does this mean?`
+    expect(summaryPreview({ latestPrompt: asked })).toMatch(/^You: /)
   })
   it('is null with nothing to show', () => {
     expect(summaryPreview(undefined)).toBeNull()

@@ -160,3 +160,7 @@ export {
   avatarPngFromBlob
 } from '@/components/bots/bot-avatar-intake'
 export { uploadBotAvatar } from '@/lib/bot-catalog'
+export {
+  AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+  AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
+} from '../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'

@@ -28,6 +28,7 @@ describe('parseSimplePrefs', () => {
       pinned: ['a', 'b'],
       hidden: [],
       advanced: true,
+      narrow: false,
       seenRoutines: [],
       routineBaselines: [],
       profileName: null,

@@ -13,6 +13,8 @@ type Props = {
   /** The chat already knows the bot is at work, which the status can be a moment late to say. */
   atWork?: boolean
   className?: string
+  /** Says the bot's name too, where it isn't written beside the face. */
+  named?: boolean
 }
 
 /** A bot's icon with its live face; hovering says what it is doing. */
@@ -21,6 +23,7 @@ export function LiveFace({
   color,
   size,
   atWork = false,
+  named = false,
   className
 }: Props): React.JSX.Element {
   const status = useBotStatus(bot)
@@ -46,7 +49,9 @@ export function LiveFace({
           {(offline || look !== 'idle') && <span className="sr-only">{words}</span>}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="bottom">{words}</TooltipContent>
+      <TooltipContent side={named ? 'right' : 'bottom'}>
+        {named ? `${bot.name}: ${words}` : words}
+      </TooltipContent>
     </Tooltip>
   )
 }

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 're
 import {
   LOCAL_EXECUTION_HOST_ID,
   botRefKey,
+  cn,
   readBotHostListFailed,
   refreshBots,
   subscribeToBotCatalog,
@@ -20,7 +21,7 @@ import { makeBot } from './create-bot'
 import { reportSimpleError } from './report-error'
 import { arrangeRoster } from './roster'
 import { filterRoster, nextBotName } from './roster-tools'
-import { toggleHidden, togglePinned } from './simple-prefs'
+import { setNarrow, toggleHidden, togglePinned } from './simple-prefs'
 import { coloursBeingMade } from './chat/make-bot-runs'
 import { startRoutineBaseline } from './use-bot-routines'
 import { useShortcuts } from './shortcuts'
@@ -52,8 +53,10 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   const color = shown.find((b) => b.key === selectedKey)?.color ?? '#3b82f6'
   const refOf = useCallback((key: string) => bots.find((b) => botRefKey(b) === key) ?? null, [bots])
   useSaveShownColours(inputs, shown, refOf)
-  const visible = useMemo(() => filterRoster(roster, query), [roster, query])
-  const chatHits = useChatSearch(bots, query)
+  // There is no search box beside the faces, so nothing may stay filtered by one.
+  const searched = prefs.narrow ? '' : query
+  const visible = useMemo(() => filterRoster(roster, searched), [roster, searched])
+  const chatHits = useChatSearch(bots, searched)
   // A find belongs to the bot it was asked for: opening another chat leaves it behind.
   const [find, setFind] = useState<(FindRequest & { key: string }) | null>(null)
   const askFind = (key: string, words: string | null): void => setFind({ key, query: words })
@@ -115,7 +118,11 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
         askFind(selectedKey, null)
       }
     } else {
-      document.querySelector<HTMLInputElement>('[data-simple-search]')?.select()
+      updatePrefs((p) => setNarrow(p, false))
+      // The box is drawn first when the list was narrow.
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLInputElement>('[data-simple-search]')?.select()
+      )
     }
   })
   // Orca's own answer: null until every host has listed, false when listed with no bots.
@@ -126,11 +133,18 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   )
   return (
     <div className="flex h-full w-full" data-simple-shell>
-      <aside className="flex w-[300px] shrink-0 flex-col border-r bg-sidebar">
+      <aside
+        className={cn(
+          'flex shrink-0 flex-col border-r bg-sidebar',
+          // Room for the Mac's three window buttons above.
+          prefs.narrow ? 'w-[80px]' : 'w-[300px]'
+        )}
+      >
         {/* macOS traffic lights sit in this strip (--window-controls-height is 0 there); it also drags the window. */}
         <div className="h-[var(--app-header-height,36px)] shrink-0 [-webkit-app-region:drag]" />
         <SimpleRoster
           {...visible}
+          narrow={prefs.narrow}
           bots={bots}
           selectedKey={selected ? selectedKey : null}
           onSelect={select}

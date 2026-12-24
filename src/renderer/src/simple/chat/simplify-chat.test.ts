@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { ASK_FIRST_WHY } from '../../../../shared/simple/ask-first-why'
-import type { BotCreateOfferRecord, NativeChatMessage } from '../orca'
+import {
+  AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE,
+  type BotCreateOfferRecord,
+  type NativeChatMessage
+} from '../orca'
 import { handoverMessage } from './finish-on-claude'
 import {
   NEEDS_YOU_TEXT,
@@ -48,6 +52,21 @@ describe('simplifyChat', () => {
       ['from-me', 'Add the gig'],
       ['from-bot', 'On it.\n\nDone. It’s on your calendar.']
     ])
+  })
+
+  it('leaves out Orca’s restart note, and still knows whose turn goes on after it', () => {
+    const note = msg('user', [text(AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE)])
+    const mine = [msg('user', [text('Add the gig')]), note]
+    expect(simplifyChat(mine, idle).map((i) => i.kind)).toEqual(['from-me'])
+    expect(lastTurnStartedByChi(mine)).toBe(true)
+    expect(lastTurnStartedByChi([note])).toBe(false)
+    // One that never reached the bot leaves it idle, so that is said.
+    expect(simplifyChat([{ ...note, unsent: true }], idle).map((i) => i.kind)).toEqual([
+      'not-resumed'
+    ])
+    // Chi asking about the note is Chi's own message.
+    const asked = `${AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE} What does this mean?`
+    expect(simplifyChat([msg('user', [text(asked)])], idle).map((i) => i.kind)).toEqual(['from-me'])
   })
 
   it('starts a new bubble where a time or “New” belongs between two things a bot said', () => {

@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { ImeInput } from './orca'
+import { ImeInput, cn } from './orca'
+import { setNarrow } from './simple-prefs'
 import { updateSimplePrefs, useSimplePrefsState } from './simple-prefs-store'
 
 /** Design §3: Chi's name and picture at the bottom. The picture is his initial for now (custom icons: TODOS). */
 export function ProfileRow(): React.JSX.Element {
-  const { profileName } = useSimplePrefsState()
+  const { profileName, narrow } = useSimplePrefsState()
   const name = profileName ?? 'You'
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(name)
@@ -13,12 +14,33 @@ export function ProfileRow(): React.JSX.Element {
     updateSimplePrefs((p) => ({ ...p, profileName: next || null }))
     setEditing(false)
   }
+  const face = (
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8b5cf6] text-[15px] font-semibold text-white">
+      {name.charAt(0).toUpperCase()}
+    </span>
+  )
+  const label = narrow ? 'Show names' : 'Show only faces'
+  const width = (
+    <button
+      type="button"
+      onClick={() => updateSimplePrefs((p) => setNarrow(p, !p.narrow))}
+      aria-label={label}
+      title={label}
+      className="flex size-7 shrink-0 items-center justify-center rounded-lg text-lg leading-none text-muted-foreground hover:bg-accent hover:text-foreground"
+    >
+      {narrow ? '›' : '‹'}
+    </button>
+  )
   return (
-    <div className="flex shrink-0 items-center gap-3 border-t px-4 py-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8b5cf6] text-[15px] font-semibold text-white">
-        {name.charAt(0).toUpperCase()}
-      </span>
-      {editing ? (
+    // One layout for both widths, so the button pressed to change it keeps the keyboard.
+    <div
+      className={cn(
+        'flex shrink-0 items-center border-t py-3',
+        narrow ? 'flex-col-reverse gap-2' : 'gap-3 px-4'
+      )}
+    >
+      {face}
+      {narrow ? null : editing ? (
         <ImeInput
           autoFocus
           value={draft}
@@ -44,6 +66,7 @@ export function ProfileRow(): React.JSX.Element {
           {name}
         </button>
       )}
+      <span className={cn('flex', !narrow && 'ml-auto')}>{width}</span>
     </div>
   )
 }

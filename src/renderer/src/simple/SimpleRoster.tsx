@@ -19,6 +19,8 @@ import {
 } from './orca'
 
 type Props = {
+  /** Only the bots' faces. */
+  narrow: boolean
   bots: readonly Bot[]
   pinned: RosterBot[]
   main: RosterBot[]
@@ -41,9 +43,19 @@ type Props = {
   onRename: (key: string) => void
 }
 
-function Face({ bot, color, size }: { bot: Bot | undefined; color: string; size: number }) {
+function Face({
+  bot,
+  color,
+  size,
+  named
+}: {
+  bot: Bot | undefined
+  color: string
+  size: number
+  named?: boolean
+}) {
   return bot ? (
-    <LiveFace bot={bot} color={color} size={size} />
+    <LiveFace bot={bot} color={color} size={size} named={named} />
   ) : (
     <BotIcon color={color} size={size} />
   )
@@ -174,6 +186,34 @@ export function SimpleRoster(p: Props): React.JSX.Element {
           {ob && <Preview bot={ob} />}
         </span>
       </button>
+    )
+  }
+  if (p.narrow) {
+    const face = (b: RosterBot) =>
+      menu(
+        b,
+        <button
+          type="button"
+          onClick={() => p.onSelect(b.key)}
+          className={cn(
+            'flex shrink-0 rounded-xl p-2',
+            p.selectedKey === b.key ? 'bg-accent' : 'hover:bg-accent/60'
+          )}
+        >
+          {/* Not a label: that would hide what the face says of its status. */}
+          <span className="sr-only">{b.name}</span>
+          <Face bot={orca(b.key)} color={b.color} size={36} named />
+        </button>
+      )
+    return (
+      <nav className="bot-sidebar-scrollbar flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto pb-3">
+        <div className="sticky top-0 z-10 bg-sidebar pb-2">
+          <NewBotButton computers={p.computers} onAdd={p.onAdd} />
+        </div>
+        {[...p.pinned, ...p.main].map(face)}
+        {p.hidden.length > 0 && <hr className="my-2 w-8" aria-label="Hidden Bots" />}
+        {p.hidden.map(face)}
+      </nav>
     )
   }
   return (

@@ -123,6 +123,12 @@ export function ChatItem({
           {item.text}
         </div>
       )
+    case 'not-resumed':
+      return (
+        <div className="text-sm text-destructive" data-simple-not-resumed>
+          {bot.name} was stopped by a restart. Send a message and it will go on.
+        </div>
+      )
     case 'needs-you':
       return (
         <div className="rounded-2xl border bg-card p-4" data-simple-ok-card>
