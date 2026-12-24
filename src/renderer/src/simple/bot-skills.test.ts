@@ -24,7 +24,13 @@ description: "Chi asks for a \\"timeline\\": any wedding"
     folder: 'wedding-timeline',
     title: 'Wedding timeline',
     when: 'Chi asks for a "timeline": any wedding',
-    mayAct: false
+    mayAct: false,
+    text: made?.text,
+    said: {
+      name: 'Wedding timeline',
+      when: 'Chi asks for a "timeline": any wedding',
+      how: '1. Ask for the start time.\n2. List it in quarter hours.'
+    }
   })
 })
 
@@ -87,16 +93,33 @@ description: >
 allowed-tools: Bash
 ---
 Do it.`
-  expect(readSkill('mix-songs', text)).toEqual({
+  expect(readSkill('mix-songs', text)).toMatchObject({
     folder: 'mix-songs',
     title: 'mix songs',
     when: 'For mixing two songs',
     mayAct: true
   })
-  expect(readSkill('odd', 'no front')).toEqual({
+  expect(readSkill('odd', 'no front')).toMatchObject({
     folder: 'odd',
     title: 'odd',
     when: '',
     mayAct: false
   })
+})
+
+it('offers the three fields only for a skill that is nothing more than those', () => {
+  const text =
+    newSkill({ name: 'Set list', when: 'a gig', how: '# Steps\n\nOpen warm.' })?.text ?? ''
+  expect(readSkill('set-list', text).said?.how).toBe('# Steps\n\nOpen warm.')
+  for (const [folder, other] of [
+    ['set-list', text.replace('name: set-list', 'name: set-list\nallowed-tools: Bash')],
+    ['set-list', text.replace('name: set-list', 'name: set-list\nlicense: MIT')],
+    ['set-list', text.replace('# Set list', 'Before.\n\n# Set list')],
+    ['set-list', text.replace('---\nname', '\uFEFF---\nname')],
+    ['set-list', text.replace('Open warm', 'Caf\uFFFD')],
+    ['other-folder', text],
+    ['set-list', 'Just words']
+  ] as const) {
+    expect(readSkill(folder, other).said, other).toBeNull()
+  }
 })

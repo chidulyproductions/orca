@@ -1,6 +1,14 @@
 export type SkillDraft = { name: string; when: string; how: string }
 /** `mayAct`: it names tools the bot may use without asking while it follows the skill. */
-export type BotSkill = { folder: string; title: string; when: string; mayAct: boolean }
+export type BotSkill = {
+  folder: string
+  title: string
+  when: string
+  mayAct: boolean
+  text: string
+  /** Its three fields, when they say all there is in the file: saving them again loses nothing. */
+  said: SkillDraft | null
+}
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
@@ -59,10 +67,12 @@ export function readSkill(folder: string, text: string): BotSkill {
   const body = top ? all.slice(top[0].length) : all
   // The value, and the indented lines that carry it on.
   const said = /^description:[ \t]*(?:[>|][+-]?)?[ \t]*(.*(?:\r?\n[ \t]+.*)*)/m.exec(fields)?.[1]
-  return {
-    folder,
-    title: oneLine(/^# (.+)$/m.exec(body)?.[1] ?? folder.replace(/-/g, ' ')),
-    when: unquoted(oneLine(said ?? '')),
-    mayAct: mayActBy(fields)
-  }
+  const title = oneLine(/^# (.+)$/m.exec(body)?.[1] ?? folder.replace(/-/g, ' '))
+  const when = unquoted(oneLine(said ?? ''))
+  const draft = { name: title, when, how: body.replace(/^\s*# .*/, '').trim() }
+  const again = newSkill(draft)
+  // \uFFFD stands for what couldn't be read as text: saving would make that loss real.
+  const whole =
+    !text.includes('\uFFFD') && again?.folder === folder && again.text.trimEnd() === text.trimEnd()
+  return { folder, title, when, mayAct: mayActBy(fields), text, said: whole ? draft : null }
 }

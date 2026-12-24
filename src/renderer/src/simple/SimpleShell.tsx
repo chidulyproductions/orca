@@ -370,6 +370,8 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
       )}
       {selected && card.open && (
         <BotCard
+          // Another bot's card starts afresh: a skill half written for one must not be saved for another.
+          key={botRefKey(selected)}
           bot={selected}
           color={colorOf(botRefKey(selected))}
           open={card.open}
