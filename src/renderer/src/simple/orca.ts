@@ -164,3 +164,10 @@ export {
   AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
   AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
 } from '../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+export { validResetAt } from '../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+export type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+export { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
+export { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'

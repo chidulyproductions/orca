@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ImeInput, cn } from './orca'
+import { PlanUsage } from './PlanUsage'
 import { setNarrow } from './simple-prefs'
 import { updateSimplePrefs, useSimplePrefsState } from './simple-prefs-store'
 
@@ -55,17 +56,21 @@ export function ProfileRow(): React.JSX.Element {
           className="min-w-0 flex-1 rounded-lg bg-accent px-2 py-1 text-[15px] outline-none"
         />
       ) : (
-        <button
-          type="button"
-          onClick={() => {
-            setDraft(name)
-            setEditing(true)
-          }}
-          className="truncate text-[15px] font-medium hover:underline"
-        >
-          {name}
-        </button>
+        <div className="flex min-w-0 flex-col items-start">
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(name)
+              setEditing(true)
+            }}
+            className="max-w-full truncate text-[15px] font-medium hover:underline"
+          >
+            {name}
+          </button>
+          <PlanUsage narrow={false} />
+        </div>
       )}
+      {narrow && <PlanUsage narrow />}
       <span className={cn('flex', !narrow && 'ml-auto')}>{width}</span>
     </div>
   )
