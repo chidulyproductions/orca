@@ -266,7 +266,8 @@ function SimpleChatSession({
     scrollBox,
     chat.older,
     chat.messages[0]?.id ?? null,
-    chat.historyLoaded && (find.isOpen || findRequest !== null)
+    // Not for a bar that is only open: everything ever said is a lot to fetch and draw for nothing.
+    chat.historyLoaded && ((find.isOpen && find.query.trim() !== '') || Boolean(findRequest?.query))
   )
   useFindRequest(find, {
     boxRef: scrollBox,
@@ -301,7 +302,9 @@ function SimpleChatSession({
           {find.isOpen && <NativeChatFindBar find={find} isVisible />}
           <OlderNote
             looking={older.searchingBack}
-            partly={find.isOpen && chat.historyLoaded && chat.older.hasOlder}
+            partly={
+              find.isOpen && find.query.trim() !== '' && chat.historyLoaded && chat.older.hasOlder
+            }
           />
           <div
             className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-6 py-5"
