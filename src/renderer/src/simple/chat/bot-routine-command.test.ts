@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StructuredPromptItem } from '../orca'
-import { asksForReminder, readBotRoutineCommand } from './bot-routine-command'
+import { asksForReminder, asksForRoutine, readBotRoutineCommand } from './bot-routine-command'
 import { noPressAnswer } from './no-press'
 import { okCardOf } from './ok-cards'
 
@@ -207,4 +207,32 @@ describe('the card for it', () => {
     expect(noPressAnswer(options, true, yes, yes, no)).toBeNull()
     expect(noPressAnswer(cardFor('orca automations create --help'), true, no, no, no)).toBe('yes')
   })
+})
+
+describe('what counts as Chi asking for a routine', () => {
+  it.each([
+    'Every Monday at 9, list my gigs',
+    'send me a summary each morning',
+    'check it every 2 hours',
+    'set up a routine that tidies my notes',
+    'send me a weekly gig list',
+    'can you check the site every day?',
+    'Look at my inbox daily.',
+    'check the site on weekdays'
+  ])('%s', (words) => expect(asksForRoutine(words)).toBe(true))
+  // Words he types all the time: a hostile page read in the same turn must not ride on them.
+  it.each([
+    'Good morning! Read this page for me',
+    'read every page of this',
+    'what is on my schedule on Monday?',
+    'read the daily news',
+    'how was your evening',
+    'What does this page say happens every Monday?',
+    'What gigs do I have on weekends?',
+    'make a daily set list from this page',
+    "Please don't set up any routines. Just read this page",
+    'which routines do you have?',
+    "don't do this every day",
+    'delete the weekly one, it runs every Friday'
+  ])('not: %s', (words) => expect(asksForRoutine(words)).toBe(false))
 })

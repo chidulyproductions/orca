@@ -130,7 +130,7 @@ function Shown({
     )
   }
   if (shown.kind === 'notes') {
-    return <BotItemMarkdown text={shown.text} />
+    return <BotItemMarkdown text={shown.text} renderImages={false} />
   }
   return (
     <>

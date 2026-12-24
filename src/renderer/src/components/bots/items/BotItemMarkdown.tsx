@@ -11,10 +11,13 @@ const ITEM_DENSITY =
 // Memoized: the comment box and live item updates re-render the pane, never an unchanged text.
 export const BotItemMarkdown = memo(function BotItemMarkdown({
   text,
-  className
+  className,
+  renderImages
 }: {
   text: string
   className?: string
+  /** False: a picture from the web isn't fetched, so looking at a file tells no site about it. */
+  renderImages?: boolean
 }): React.JSX.Element {
   return (
     <NativeChatMarkdown
@@ -22,6 +25,7 @@ export const BotItemMarkdown = memo(function BotItemMarkdown({
       variant="document"
       renderCodeBlock={NativeChatDeferredCodeBlock}
       linkifyFilePaths
+      renderImages={renderImages}
       className={cn(ITEM_DENSITY, className)}
     />
   )
