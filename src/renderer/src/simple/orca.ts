@@ -171,3 +171,6 @@ export type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 export { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 export { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+export type { DirEntry } from '../../../shared/file-listing/directory-entry'
+export { readRuntimeFilePreview } from '@/runtime/files/reads/runtime-file-read-client'
+export { openRuntimeFileWithDefaultApp } from '@/runtime/files/reads/runtime-file-default-app-open'

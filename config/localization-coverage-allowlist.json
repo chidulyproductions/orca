@@ -84,6 +84,14 @@
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },
   {
+    "filePath": "src/renderer/src/simple/BotFileView.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
+    "filePath": "src/renderer/src/simple/FilesSection.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
     "filePath": "src/renderer/src/simple/PlanUsage.tsx",
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },

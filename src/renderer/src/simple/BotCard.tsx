@@ -27,6 +27,7 @@ import { BotLookSection } from './BotLookSection'
 import { BotRulesSection } from './BotRulesSection'
 import { BRAINS, brainChoice, currentBrain, type Brain } from './brains'
 import { OpenCodeAskBlocked } from './ensure-opencode-asks'
+import { FilesSection } from './FilesSection'
 import { RAINBOW } from './rainbow'
 import { RoutinesSection } from './RoutinesSection'
 import { reportSimpleError } from './report-error'
@@ -312,6 +313,7 @@ export function BotCard({ bot, color, open, onOpenChange, focusName }: Props): R
           <option value="__add__">Add a folder…</option>
         </select>
         <BotHostedAddProjectDialog field={field} />
+        <FilesSection bot={bot} />
         <RoutinesSection bot={bot} />
         <BotRulesSection bot={bot} />
       </DialogContent>
