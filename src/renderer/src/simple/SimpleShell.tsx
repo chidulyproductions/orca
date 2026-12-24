@@ -25,6 +25,7 @@ import { setNarrow, toggleHidden, togglePinned } from './simple-prefs'
 import { coloursBeingMade } from './chat/make-bot-runs'
 import { startRoutineBaseline } from './use-bot-routines'
 import { useShortcuts } from './shortcuts'
+import { useNotificationPress } from './use-notification-press'
 import { useSaveShownColours } from './use-save-shown-colours'
 import { useComputers } from './use-computers'
 import { useSimpleBots } from './use-simple-bots'
@@ -93,6 +94,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
     // A card left open for the old bot must not pop up for the next one.
     setCard({ open: false, focusName: false })
   }
+  useNotificationPress(bots, select)
   const computers = useComputers()
   const onAdd = (hostId: ExecutionHostId): void => {
     add(
