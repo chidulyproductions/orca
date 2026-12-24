@@ -33,7 +33,8 @@ describe('parseSimplePrefs', () => {
       routineBaselines: [],
       profileName: null,
       botRules: {},
-      botShapes: {}
+      botShapes: {},
+      sections: []
     })
   })
 

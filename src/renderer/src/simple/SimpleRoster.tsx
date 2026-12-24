@@ -1,9 +1,13 @@
+import { Fragment, useRef, useState } from 'react'
 import { BotIcon } from './BotIcon'
 import { LiveFace } from './LiveFace'
 import { NewBotButton } from './NewBotButton'
 import type { ChatHits } from './use-chat-search'
 import { offlineText, type Computer } from './computers'
 import type { RosterBot } from './roster'
+import { SectionHeading } from './SectionHeading'
+import { moveToSection, newSection } from './sections'
+import { updateSimplePrefs, useSimplePrefsState } from './simple-prefs-store'
 import { useOffline, useServerName } from './use-computers'
 import { useBotStatus } from './use-bot-status'
 import {
@@ -13,6 +17,7 @@ import {
   ContextMenuTrigger,
   botRefKey,
   cn,
+  createNonSecureContextUuid,
   useDeleteBot,
   type Bot,
   type ExecutionHostId
@@ -149,13 +154,26 @@ function Snippet({ text, words }: { text: string; words: string }): React.JSX.El
 }
 
 export function SimpleRoster(p: Props): React.JSX.Element {
+  const { sections } = useSimplePrefsState()
+  const [naming, setNaming] = useState<string | null>(null)
+  // A section just made, named once the menu has let go of the keyboard.
+  const made = useRef<string | null>(null)
   const orca = (key: string) => p.bots.find((b) => botRefKey(b) === key)
   const menu = (b: RosterBot, child: React.ReactNode) => {
     const ob = orca(b.key)
+    const own = sections.find((s) => s.bots.includes(b.key))
     return (
       <ContextMenu key={b.key}>
         <ContextMenuTrigger asChild>{child}</ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent
+          onCloseAutoFocus={(e) => {
+            if (made.current !== null) {
+              e.preventDefault()
+              setNaming(made.current)
+              made.current = null
+            }
+          }}
+        >
           <ContextMenuItem onSelect={() => p.onTogglePin(b.key)}>
             {p.isPinned(b.key) ? 'Unpin' : 'Pin'}
           </ContextMenuItem>
@@ -163,11 +181,40 @@ export function SimpleRoster(p: Props): React.JSX.Element {
             {p.isHidden(b.key) ? 'Unhide' : 'Hide'}
           </ContextMenuItem>
           <ContextMenuItem onSelect={() => p.onRename(b.key)}>Rename</ContextMenuItem>
+          {sections
+            .filter((s) => s !== own)
+            .map((s) => (
+              <ContextMenuItem
+                key={s.id}
+                onSelect={() => updateSimplePrefs((prefs) => moveToSection(prefs, b.key, s.id))}
+              >
+                Move to {s.name}
+              </ContextMenuItem>
+            ))}
+          {own && (
+            <ContextMenuItem
+              onSelect={() => updateSimplePrefs((prefs) => moveToSection(prefs, b.key, null))}
+            >
+              Take out of {own.name}
+            </ContextMenuItem>
+          )}
+          {!p.narrow && (
+            <ContextMenuItem
+              onSelect={() => {
+                const id = createNonSecureContextUuid()
+                made.current = id
+                updateSimplePrefs((prefs) => newSection(prefs, b.key, id))
+              }}
+            >
+              New section…
+            </ContextMenuItem>
+          )}
           {ob && <DeleteItem bot={ob} />}
         </ContextMenuContent>
       </ContextMenu>
     )
   }
+  const inSection = (id: string | undefined): RosterBot[] => p.main.filter((b) => b.section === id)
   const row = (b: RosterBot) => {
     const ob = orca(b.key)
     return menu(
@@ -210,7 +257,15 @@ export function SimpleRoster(p: Props): React.JSX.Element {
         <div className="sticky top-0 z-10 bg-sidebar pb-2">
           <NewBotButton computers={p.computers} onAdd={p.onAdd} />
         </div>
-        {[...p.pinned, ...p.main].map(face)}
+        {[...p.pinned, ...inSection(undefined)].map(face)}
+        {sections.map((s) =>
+          inSection(s.id).length === 0 ? null : (
+            <Fragment key={s.id}>
+              <hr className="my-2 w-8" aria-label={s.name} title={s.name} />
+              {inSection(s.id).map(face)}
+            </Fragment>
+          )
+        )}
         {p.hidden.length > 0 && <hr className="my-2 w-8" aria-label="Hidden Bots" />}
         {p.hidden.map(face)}
       </nav>
@@ -249,7 +304,16 @@ export function SimpleRoster(p: Props): React.JSX.Element {
           )}
         </div>
       )}
-      {p.main.map(row)}
+      {inSection(undefined).map(row)}
+      {sections.map((s) =>
+        // A search shows only the headings it found something under.
+        p.query.trim() && inSection(s.id).length === 0 ? null : (
+          <Fragment key={s.id}>
+            <SectionHeading section={s} editing={naming === s.id} onEdit={setNaming} />
+            {inSection(s.id).map(row)}
+          </Fragment>
+        )
+      )}
       {p.hidden.length > 0 && (
         <>
           <div className="mt-4 px-2 text-xs text-muted-foreground">Hidden Bots</div>

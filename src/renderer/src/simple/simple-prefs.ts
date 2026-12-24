@@ -1,3 +1,5 @@
+import { parseSections, type Section } from './sections'
+
 /** The kinds of ordinary work a bot does without a card (design §4), as Chi can take them back. */
 export const ASK_KINDS = [
   'files',
@@ -39,6 +41,7 @@ export type SimplePrefs = {
   botRules: Record<string, BotRules>
   /** By bot (`botRefKey`). */
   botShapes: Record<string, BotShape>
+  sections: Section[]
 }
 
 export const PREFS_KEY = 'simple-shell:prefs:v1'
@@ -52,7 +55,8 @@ export const DEFAULT_PREFS: SimplePrefs = {
   routineBaselines: [],
   profileName: null,
   botRules: {},
-  botShapes: {}
+  botShapes: {},
+  sections: []
 }
 
 const strings = (v: unknown): string[] =>
@@ -114,7 +118,8 @@ export function parseSimplePrefs(raw: string | null): SimplePrefs {
       routineBaselines: strings(field(v, 'routineBaselines')),
       profileName: nameOrNull(field(v, 'profileName')),
       botRules: parseBotRules(field(v, 'botRules')),
-      botShapes: parseBotShapes(field(v, 'botShapes'))
+      botShapes: parseBotShapes(field(v, 'botShapes')),
+      sections: parseSections(field(v, 'sections'))
     }
   } catch {
     return DEFAULT_PREFS
