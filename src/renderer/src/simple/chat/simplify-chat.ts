@@ -7,12 +7,14 @@ import {
   nativeChatBotCardsOf,
   stripQuietBotMarker,
   type BotCreateOfferRecord,
+  type BotRequestCard,
   type BotImportPlan,
   type NativeChatBlockBotCard,
   type NativeChatBotCardBlock,
   type NativeChatMessage
 } from '../orca'
-import { botMailText } from './bot-mail-text'
+import { questionReader } from './asked-questions'
+import { botMailText, mailSender } from './bot-mail-text'
 import { readHandover } from './finish-on-claude'
 import { onOneLine } from './import-done-lines'
 import { notesLines } from './notes-lines'
@@ -53,7 +55,14 @@ export type SimpleChatItem =
    *  line and never his bubble. */
   | { kind: 'from-other-bot'; id: string; botName: string | null; text: string }
   /** What this bot asked of, or handed to, another bot: Orca's own line for its request card. */
-  | { kind: 'to-other-bot'; id: string; text: string }
+  /** `asked`: the whole question, as the bot wrote it; null when the chat doesn't show it. */
+  | {
+      kind: 'to-other-bot'
+      id: string
+      text: string
+      request: BotRequestCard
+      asked: string | null
+    }
   /** What the bot saved to, or dropped from, its notes this turn: already done, so a quiet line. */
   | { kind: 'notes'; id: string; lines: string[] }
   /** What a bot plans to bring over from another app; `messageId` keys its answer, as above. */
@@ -118,19 +127,6 @@ export type OfferTurnReader = (messageId: string, botName: string) => OfferTurn 
 
 /** Orca tells a bot to answer `NO_REPLY` when it has nothing for its owner: that is never shown. */
 const spoken = (t: string): string => (isQuietBotResult(t) ? '' : stripQuietBotMarker(t))
-
-/** Who mail from other bots is from, as Orca named them when it wrote; null when it had no name. */
-function mailSender(from: NonNullable<NativeChatMessage['from']>): string | null {
-  // A sender on another computer is marked, so it can't pass for the bot of that name here.
-  const names = [
-    ...new Set(
-      from.senders.flatMap((s) =>
-        s.name?.trim() ? [s.host ? `${s.name.trim()} (on ${s.host})` : s.name.trim()] : []
-      )
-    )
-  ]
-  return names.length > 0 ? names.join(', ') : null
-}
 
 function words(m: NativeChatMessage, hasCard: (b: NativeChatBotCardBlock) => boolean): string {
   return m.blocks
@@ -234,6 +230,7 @@ export function simplifyChat(
     )
   }
   const items: SimpleChatItem[] = []
+  const question = questionReader(messages)
   // Turns that already led to an offer, proven or not: only a turn's first can need no press.
   const offeredIn = new Set<string>()
   const ran = new Set(messages.flatMap((m) => (m.automationRun ? [m.automationRun.runId] : [])))
@@ -305,7 +302,9 @@ export function simplifyChat(
               kind: 'to-other-bot',
               // Its own key: the same status line can also carry a card the window can't draw.
               id: `${m.id}:${index}:to:${n}`,
-              text: botRequestCardText(card.value)
+              text: botRequestCardText(card.value),
+              request: card.value,
+              asked: question(card.value.messageId)
             })
           } else if (card.kind === 'memoryUpdated') {
             items.push({

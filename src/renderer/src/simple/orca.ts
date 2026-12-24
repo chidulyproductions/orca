@@ -180,3 +180,4 @@ export {
   splitBotMentions
 } from '../../../shared/bots/bot-mention-context'
 export { createNonSecureContextUuid } from '../../../shared/identifiers/non-secure-context-uuid'
+export type { BotRequestCard, BotRequestCardReading } from '../../../shared/bots/bot-request-card'

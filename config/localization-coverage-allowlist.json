@@ -100,6 +100,10 @@
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },
   {
+    "filePath": "src/renderer/src/simple/chat/AskedLine.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
     "filePath": "src/renderer/src/simple/PlanUsage.tsx",
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },

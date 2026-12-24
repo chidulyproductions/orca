@@ -1,5 +1,6 @@
 import { BotItemMarkdown, type Bot } from '../orca'
 import { LiveFace } from '../LiveFace'
+import { AskedLine } from './AskedLine'
 import { SentFiles } from './AttachedFiles'
 import { ConnectGoogleCard } from './ConnectGoogleCard'
 import { ImportPlanCard } from './ImportPlanCard'
@@ -87,8 +88,14 @@ export function ChatItem({
       )
     case 'to-other-bot':
       return (
-        <div className="text-sm text-muted-foreground" data-simple-bot-mail="out">
-          {item.text}
+        <div className="text-sm text-muted-foreground">
+          <AskedLine
+            hostId={bot.hostId}
+            line={item.text}
+            request={item.request}
+            asked={item.asked}
+            onOpen={onSelectBot}
+          />
         </div>
       )
     case 'notes':

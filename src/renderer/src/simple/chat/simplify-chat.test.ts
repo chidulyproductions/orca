@@ -580,6 +580,21 @@ describe('bots talking to each other', () => {
       'botRequest' in block ? [{ kind: 'botRequest', value: request }] : []
     const items = simplifyChat(
       [
+        ...['Not this one.', 'For the June wedding.'].flatMap((body, n) => [
+          msg('assistant', [
+            {
+              type: 'tool-call',
+              name: 'Bash',
+              callId: `call${n}`,
+              input: {
+                command: `orca orchestration send --to 'bot:Wedding Music' --type question --subject 'What is the first dance?' --body '${body}'`
+              }
+            }
+          ]),
+          msg('tool', [
+            { type: 'tool-result', callId: `call${n}`, output: `messageId=msg_${n}\nNext: wait.` }
+          ])
+        ]),
         msg(
           'system',
           [
@@ -600,7 +615,9 @@ describe('bots talking to each other', () => {
       {
         kind: 'to-other-bot',
         id: 'sys1:0:to:0',
-        text: 'Asked Wedding Music: What is the first dance?'
+        text: 'Asked Wedding Music: What is the first dance?',
+        request,
+        asked: 'For the June wedding.'
       }
     ])
   })

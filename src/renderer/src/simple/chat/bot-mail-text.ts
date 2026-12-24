@@ -72,3 +72,16 @@ export function botMailText(blocks: Blocks, from: From): string {
   })
   return parts.filter(Boolean).join('\n\n')
 }
+
+/** Who mail from other bots is from, as Orca named them when it wrote; null when it had no name. */
+export function mailSender(from: NonNullable<NativeChatMessage['from']>): string | null {
+  // A sender on another computer is marked, so it can't pass for the bot of that name here.
+  const names = [
+    ...new Set(
+      from.senders.flatMap((s) =>
+        s.name?.trim() ? [s.host ? `${s.name.trim()} (on ${s.host})` : s.name.trim()] : []
+      )
+    )
+  ]
+  return names.length > 0 ? names.join(', ') : null
+}
