@@ -79,7 +79,10 @@ export {
 export { DialogCancel } from '@/components/ui/dialog-parts'
 export { Button } from '@/components/ui/button'
 export { useBotHome } from '@/components/settings/bots/use-bot-home-file'
-export { createRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
+export {
+  createRuntimePath,
+  deleteRuntimePath
+} from '@/runtime/files/mutations/runtime-file-mutation-client'
 export { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 export {
   botHomeKey,
@@ -93,7 +96,12 @@ export { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseli
 export { isConfirmedFileNotFoundError } from '../../../shared/file-write/file-write-disk-precondition'
 export { ImeInput, ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 export type { BotCreateOfferRecord } from '../../../shared/bots/bot-proposal'
-export { formatAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedules'
+export {
+  describeAutomationSchedule,
+  formatAutomationSchedule
+} from '../../../shared/automations/scheduling/automation-schedules'
+export { WAIT_MAX_DEADLINE_MS } from '../../../shared/automation-once'
+export { buildAutomationRrule } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
 export { deleteBot } from '@/lib/bot-catalog'
 export { botCreateOfferState, proposalCreateParams } from '../../../shared/bots/bot-proposal'
 export { useNativeChatOffer } from '@/components/native-chat/NativeChatOfferActions'

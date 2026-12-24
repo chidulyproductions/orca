@@ -26,7 +26,8 @@ const backup = {
   prompt: 'Remind Chi to back up.',
   rrule: 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0',
   enabled: true,
-  dtstart: 0,
+  dtstart: 1,
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   nextRunAt: new Date(2026, 11, 28, 9).getTime()
 } as Automation
 
@@ -79,6 +80,30 @@ it('keeps unsaved words when the routine is switched off', async () => {
   fireEvent.click(toggle)
   await waitFor(() => expect(toggle.checked).toBe(false))
   expect(box.value).toBe('Remind Chi twice.')
+})
+
+it('changes when it runs, and shows the new time at once', async () => {
+  open()
+  expect(screen.queryByRole('button', { name: 'Save time' })).toBeNull()
+  fireEvent.change(screen.getByLabelText('Which day Backup runs'), { target: { value: '5' } })
+  fireEvent.change(screen.getByLabelText('What time Backup runs'), { target: { value: '18:30' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save time' }))
+  expect(world.update).toHaveBeenCalledWith(
+    backup,
+    { rrule: 'FREQ=WEEKLY;BYDAY=FR;BYHOUR=18;BYMINUTE=30', dtstart: expect.any(Number) },
+    { kind: 'local' }
+  )
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Save time' })).toBeNull())
+  expect(screen.getByText(/^Fridays at/)).toBeTruthy()
+})
+
+it('never saves a reminder for a time gone by', () => {
+  world.list.now = [{ ...backup, once: { by: new Date(2099, 0, 1).getTime() } }]
+  open()
+  const box = screen.getByLabelText('When Backup comes')
+  fireEvent.change(box, { target: { value: '2020-01-01T09:00' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save time' }))
+  expect(world.update).not.toHaveBeenCalled()
 })
 
 it('runs it now, once per press', async () => {

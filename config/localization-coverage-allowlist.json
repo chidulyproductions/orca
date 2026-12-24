@@ -128,6 +128,10 @@
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },
   {
+    "filePath": "src/renderer/src/simple/RoutineTimeBoxes.tsx",
+    "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
+  },
+  {
     "filePath": "src/renderer/src/simple/SkillsSection.tsx",
     "reason": "Fork-only simple bot shell (personal, English-only build); not shipped upstream."
   },

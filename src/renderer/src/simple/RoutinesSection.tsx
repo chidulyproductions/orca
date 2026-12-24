@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import {
   deleteAutomationForTarget,
   getAutomationTargetFromHostId,
@@ -9,7 +10,9 @@ import {
   type Bot
 } from './orca'
 import { routineCardId } from './chat/routine-cards'
+import { routineTime, timeUpdates, type RoutineTime } from './chat/routine-time'
 import { inListOrder, routineWhen } from './chat/routine-words'
+import { RoutineTimeBoxes } from './RoutineTimeBoxes'
 import { reportSimpleError } from './report-error'
 import { updateSimplePrefs } from './simple-prefs-store'
 import { useBotRoutines } from './use-bot-routines'
@@ -17,7 +20,7 @@ import { useBotRoutines } from './use-bot-routines'
 const BUTTON = 'rounded-full border px-3 py-1 text-xs hover:bg-accent disabled:opacity-50'
 
 /** A bot's routines and reminders: on or off, when each runs next, what it is told, run it now,
- *  change its instructions, delete it. */
+ *  change its instructions or its time, delete it. */
 export function RoutinesSection({ bot }: { bot: Bot }): React.JSX.Element {
   const listed = useBotRoutines(bot)
   // What was just done here, until Orca's own list says the same: null is deleted.
@@ -73,6 +76,9 @@ function RoutineRow({
   const [started, setStarted] = useState(false)
   // Null until he types: the box then shows whatever Orca has.
   const [words, setWords] = useState<string | null>(null)
+  // As with the words: null until he changes it.
+  const [time, setTime] = useState<RoutineTime | null>(null)
+  const saved = routineTime(routine, bot.hostId)
   const target = getAutomationTargetFromHostId(bot.hostId)
   const act = (doing: string, work: () => Promise<unknown>): void => {
     setBusy(true)
@@ -85,6 +91,19 @@ function RoutineRow({
       onSettled(routine.id, await updateAutomationForTarget(routine, updates, target))
       // Only what was saved is done with: words typed meanwhile, or not saved yet, stay.
       setWords((typed) => (typed === updates.prompt ? null : typed))
+    })
+  const saveTime = (): void =>
+    act('change when it runs', async () => {
+      if (!time) {
+        return
+      }
+      const updates = timeUpdates(time, routine, Date.now())
+      if (typeof updates === 'string') {
+        toast.error(updates)
+        return
+      }
+      onSettled(routine.id, await updateAutomationForTarget(routine, updates, target))
+      setTime((typed) => (typed === time ? null : typed))
     })
   const remove = (): void =>
     act('delete the routine', async () => {
@@ -163,9 +182,20 @@ function RoutineRow({
               Delete…
             </button>
           </div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            To change when it runs, ask {bot.name}.
-          </div>
+          {saved ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <RoutineTimeBoxes name={routine.name} time={time ?? saved} onTime={setTime} />
+              {time !== null && JSON.stringify(time) !== JSON.stringify(saved) && (
+                <button type="button" disabled={busy} onClick={saveTime} className={BUTTON}>
+                  Save time
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="mt-1 text-xs text-muted-foreground">
+              To change when it runs, ask {bot.name}.
+            </div>
+          )}
         </div>
       )}
     </div>
