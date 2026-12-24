@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { readSimplePrefs } from './simple-prefs-store'
 
-export type Shortcut = { does: 'search' | 'new' } | { does: 'open'; index: number }
+export type Shortcut = { does: 'search' | 'new' | 'find' } | { does: 'open'; index: number }
 
 type Keys = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>
 
-/** ⌘K searches, ⌘N makes a bot, ⌘1 to ⌘9 open the first nine in the list, top to bottom. */
+/** ⌘K searches, ⌘F finds in the open chat, ⌘N makes a bot, ⌘1 to ⌘9 open the first nine in the list, top to bottom. */
 export function readShortcut(e: Keys): Shortcut | null {
   if (!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) {
     return null
@@ -13,6 +13,9 @@ export function readShortcut(e: Keys): Shortcut | null {
   const key = e.key.toLowerCase()
   if (key === 'k' || key === 'n') {
     return { does: key === 'k' ? 'search' : 'new' }
+  }
+  if (key === 'f') {
+    return { does: 'find' }
   }
   return /^[1-9]$/.test(key) ? { does: 'open', index: Number(key) - 1 } : null
 }

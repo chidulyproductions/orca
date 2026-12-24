@@ -1,6 +1,7 @@
 import { BotIcon } from './BotIcon'
 import { LiveFace } from './LiveFace'
 import { NewBotButton } from './NewBotButton'
+import type { ChatHits } from './use-chat-search'
 import { offlineText, type Computer } from './computers'
 import type { RosterBot } from './roster'
 import { useOffline, useServerName } from './use-computers'
@@ -24,12 +25,17 @@ type Props = {
   hidden: RosterBot[]
   selectedKey: string | null
   onSelect: (key: string) => void
+  /** Found chats can be of bots the search leaves out of the list. */
+  colorOf: (key: string) => string
   isPinned: (key: string) => boolean
   isHidden: (key: string) => boolean
   onTogglePin: (key: string) => void
   onToggleHide: (key: string) => void
   query: string
   onQuery: (q: string) => void
+  /** Chats that hold the words searched for. */
+  chatHits: ChatHits | null
+  onOpenHit: (key: string) => void
   computers: readonly Computer[]
   onAdd: (hostId: ExecutionHostId) => void
   onRename: (key: string) => void
@@ -58,6 +64,75 @@ function DeleteItem({ bot }: { bot: Bot }): React.JSX.Element {
     <ContextMenuItem variant="destructive" onSelect={() => void askAndDelete()}>
       Delete…
     </ContextMenuItem>
+  )
+}
+
+function FoundInChats({
+  bots,
+  pinned,
+  main,
+  hidden,
+  colorOf,
+  query,
+  chatHits,
+  onOpenHit
+}: Props): React.JSX.Element | null {
+  const words = query.trim()
+  if (!words) {
+    return null
+  }
+  const noBot = pinned.length === 0 && main.length === 0 && hidden.length === 0
+  const looking = chatHits !== null && !chatHits.done
+  const hits = (chatHits?.hits ?? []).flatMap((hit) => {
+    const bot = bots.find((b) => botRefKey(b) === hit.key)
+    return bot ? [{ ...hit, bot }] : []
+  })
+  const note = looking
+    ? 'Looking in your chats…'
+    : hits.length === 0 && noBot
+      ? `Nothing found for “${words}”`
+      : null
+  return (
+    <div data-simple-found>
+      {hits.length > 0 && (
+        <div className="mt-4 px-2 pb-1 text-xs text-muted-foreground">In your chats</div>
+      )}
+      {hits.map(({ key, snippet, bot }) => (
+        <button
+          key={key}
+          type="button"
+          onClick={() => onOpenHit(key)}
+          className="flex w-full items-start gap-3 rounded-xl px-2 py-2 text-left hover:bg-accent/60"
+        >
+          <Face bot={bot} color={colorOf(key)} size={28} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{bot.name}</span>
+            <span className="line-clamp-2 text-xs text-muted-foreground">
+              <Snippet text={snippet} words={words} />
+            </span>
+          </span>
+        </button>
+      ))}
+      {note && <div className="px-2 py-3 text-sm text-muted-foreground">{note}</div>}
+      {chatHits?.missed && (
+        <div className="px-2 py-1 text-xs text-muted-foreground">
+          Some chats couldn’t be searched.
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Snippet({ text, words }: { text: string; words: string }): React.JSX.Element {
+  const at = text.toLowerCase().indexOf(words.toLowerCase())
+  return at === -1 ? (
+    <>{text}</>
+  ) : (
+    <>
+      {text.slice(0, at)}
+      <b className="font-semibold text-foreground">{text.slice(at, at + words.length)}</b>
+      {text.slice(at + words.length)}
+    </>
   )
 }
 
@@ -135,17 +210,13 @@ export function SimpleRoster(p: Props): React.JSX.Element {
         </div>
       )}
       {p.main.map(row)}
-      {p.query.trim() && p.pinned.length === 0 && p.main.length === 0 && p.hidden.length === 0 && (
-        <div className="px-2 py-3 text-sm text-muted-foreground">
-          No bot called “{p.query.trim()}”
-        </div>
-      )}
       {p.hidden.length > 0 && (
         <>
           <div className="mt-4 px-2 text-xs text-muted-foreground">Hidden Bots</div>
           {p.hidden.map(row)}
         </>
       )}
+      <FoundInChats {...p} />
     </nav>
   )
 }

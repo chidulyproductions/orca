@@ -57,7 +57,11 @@ export function mailFlowsWithoutOk(mail: BotMailCommand, facts: MailFacts): bool
     : facts.received.has(mail.messageId)
 }
 
-/** Requests other bots on this computer sent into this chat, by id. Left out, so answering them
+// However far back Chi has scrolled: which requests were answered is remembered only until the next
+// restart, and an old one must not be answered again without a press.
+const NEWEST_ROWS = 75
+
+/** Requests other bots on this computer sent into the newest part of this chat, by id. Left out, so answering them
  *  still asks: mail from a worker or a terminal agent (an answer can steer its work), mail from
  *  another computer (`host`: that Orca's word for who sent it grants nothing here, and the answer
  *  would leave this Mac), and anything that is not a request (an answer, Orca's own notes), so two
@@ -66,7 +70,7 @@ export function receivedBotMail(
   messages: readonly NativeChatMessage[]
 ): ReadonlyMap<string, string | null> {
   const received = new Map<string, string | null>()
-  for (const m of messages) {
+  for (const m of messages.slice(-NEWEST_ROWS)) {
     const from = m.role === 'user' ? m.from : undefined
     if (!from || agentJournalItemSubagentId(m) !== null) {
       continue

@@ -57,6 +57,9 @@ export function useStickToBottom(
   following: boolean
   arrived: boolean
   follow: () => void
+  /** The window itself takes the reader somewhere else, such as to a found message: a scroll alone can
+   *  look like one of its own on the way to the end. */
+  leave: () => void
 } {
   const lastTop = useRef(0)
   const lastHeight = useRef(0)
@@ -104,6 +107,7 @@ export function useStickToBottom(
     onScroll,
     following,
     arrived: leftAt !== null && newSince(leftAt, newest),
-    follow: () => setLeftAt(null)
+    follow: () => setLeftAt(null),
+    leave: () => setLeftAt((left) => left ?? newest)
   }
 }

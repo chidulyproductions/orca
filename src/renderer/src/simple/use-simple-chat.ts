@@ -37,6 +37,7 @@ import { useChatSummary } from './use-chat-summary'
 import { useServerName } from './use-computers'
 import { useThisWindow } from './use-this-window'
 import type { Unsent } from './chat/drafts'
+import { pagingOf, type Paging } from './chat/older-messages'
 
 // A card the window answered itself that is still there after this long is shown to Chi after all.
 const UNANSWERED_AFTER_MS = 20_000
@@ -50,6 +51,8 @@ export function useSimpleChat(
   items: SimpleChatItem[]
   /** Orca's own rows behind `items`, for when each was said. */
   messages: readonly { id: string; timestamp: number | null }[]
+  /** For bringing in what was said before the part Orca opens with. */
+  older: Paging
   /** What this chat itself runs on (a bot just switched may be on another); null until known. */
   agent: string | null
   /** The history's first read has come back (Orca's own 'ready'); before then `items` is empty. */
@@ -311,6 +314,7 @@ export function useSimpleChat(
   return {
     items,
     messages,
+    older: pagingOf(chat),
     agent,
     ...whileWorking(chat),
     historyLoaded,

@@ -22,6 +22,7 @@ const press = (key: string, extra: object = {}) =>
 it('reads the window’s shortcuts, and leaves every other key alone', () => {
   expect(press('k')).toEqual({ does: 'search' })
   expect(press('n')).toEqual({ does: 'new' })
+  expect(press('f')).toEqual({ does: 'find' })
   expect(press('1')).toEqual({ does: 'open', index: 0 })
   expect(press('9')).toEqual({ does: 'open', index: 8 })
   for (const key of ['0', 'c', 'v', 'Enter', '10']) {

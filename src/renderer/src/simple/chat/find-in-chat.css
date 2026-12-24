@@ -1,0 +1,10 @@
+/* Orca paints these only inside its own chat view. */
+[data-simple-find-room] ::highlight(native-chat-find-match) {
+  background-color: color-mix(in srgb, var(--markdown-search-match) 50%, transparent);
+  color: inherit;
+}
+
+[data-simple-find-room] ::highlight(native-chat-find-active-match) {
+  background-color: color-mix(in srgb, var(--markdown-search-match-active) 60%, transparent);
+  color: inherit;
+}

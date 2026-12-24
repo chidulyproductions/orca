@@ -27,6 +27,8 @@ import { useShortcuts } from './shortcuts'
 import { useSaveShownColours } from './use-save-shown-colours'
 import { useComputers } from './use-computers'
 import { useSimpleBots } from './use-simple-bots'
+import { useChatSearch } from './use-chat-search'
+import type { FindRequest } from './chat/find-in-chat'
 import type { SimplePrefs } from './simple-prefs'
 
 type Props = { prefs: SimplePrefs; updatePrefs: (fn: (p: SimplePrefs) => SimplePrefs) => void }
@@ -51,6 +53,11 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   const refOf = useCallback((key: string) => bots.find((b) => botRefKey(b) === key) ?? null, [bots])
   useSaveShownColours(inputs, shown, refOf)
   const visible = useMemo(() => filterRoster(roster, query), [roster, query])
+  const chatHits = useChatSearch(bots, query)
+  // A find belongs to the bot it was asked for: opening another chat leaves it behind.
+  const [find, setFind] = useState<(FindRequest & { key: string }) | null>(null)
+  const askFind = (key: string, words: string | null): void => setFind({ key, query: words })
+  const findAnswered = useCallback(() => setFind(null), [])
   // One create at a time: a double-click must not make two bots.
   const adding = useRef(false)
   // Chained, not try/finally: the React Compiler skips a component that has a finally clause.
@@ -79,6 +86,7 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
   }
   const select = (key: string): void => {
     setSelectedKey(key)
+    setFind(null)
     // A card left open for the old bot must not pop up for the next one.
     setCard({ open: false, focusName: false })
   }
@@ -102,6 +110,10 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
       }
     } else if (shortcut.does === 'new') {
       onAdd(LOCAL_EXECUTION_HOST_ID)
+    } else if (shortcut.does === 'find') {
+      if (selectedKey !== null) {
+        askFind(selectedKey, null)
+      }
     } else {
       document.querySelector<HTMLInputElement>('[data-simple-search]')?.select()
     }
@@ -122,12 +134,18 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           bots={bots}
           selectedKey={selected ? selectedKey : null}
           onSelect={select}
+          colorOf={(k) => shown.find((b) => b.key === k)?.color ?? '#3b82f6'}
           isPinned={(k) => prefs.pinned.includes(k)}
           isHidden={(k) => prefs.hidden.includes(k)}
           onTogglePin={(k) => updatePrefs((p) => togglePinned(p, k))}
           onToggleHide={(k) => updatePrefs((p) => toggleHidden(p, k))}
           query={query}
           onQuery={setQuery}
+          chatHits={chatHits}
+          onOpenHit={(key) => {
+            select(key)
+            askFind(key, query.trim())
+          }}
           computers={computers}
           onAdd={onAdd}
           onRename={(k) => {
@@ -144,6 +162,8 @@ export function SimpleShell({ prefs, updatePrefs }: Props): React.JSX.Element {
           color={color}
           onOpenCard={() => setCard({ open: true, focusName: false })}
           onSelectBot={select}
+          find={find?.key === selectedKey ? find : null}
+          onFindAnswered={findAnswered}
         />
       ) : listFailed ? (
         <main className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">

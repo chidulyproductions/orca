@@ -130,3 +130,14 @@ export { isNewestGoogleSetupCard } from '../../../shared/google/google-setup-car
 export { useDeleteBot } from '@/components/bots/use-delete-bot'
 export { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 export { hasAutomationSchedule } from '../../../shared/automation-event-triggers'
+export { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+export { projectStructuredAgentSessionMessages } from '@/components/native-chat/conversation/projection/structured-agent-session-message-projection'
+export {
+  useNativeChatFind,
+  type NativeChatFind
+} from '@/components/native-chat/viewport/find/use-native-chat-find'
+export { NativeChatFindBar } from '@/components/native-chat/viewport/find/NativeChatFindBar'
+export {
+  nativeChatFindGeometry,
+  nativeChatFindScrollDelta
+} from '@/components/native-chat/viewport/find/native-chat-find-visibility'

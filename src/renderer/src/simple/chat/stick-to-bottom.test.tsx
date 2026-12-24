@@ -107,6 +107,9 @@ function Box({ newest }: { newest: Newest }): React.JSX.Element {
     <div data-testid="box" ref={box} onScroll={stick.onScroll}>
       <div ref={column} />
       <span data-testid="following">{String(stick.following)}</span>
+      <button type="button" onClick={stick.leave}>
+        leave
+      </button>
       {stick.arrived && (
         <button type="button" onClick={stick.follow}>
           jump
@@ -178,6 +181,15 @@ describe('the chat’s place while messages arrive', () => {
     expect(atEnd()).toBe(true)
     fireEvent.scroll(screen.getByTestId('box'))
     expect(following()).toBe('true')
+  })
+
+  it('stays at a place the window took the reader to, even if no scroll was reported yet', () => {
+    open()
+    fireEvent.click(screen.getByText('leave'))
+    size.top = 300
+    resize({ height: 2800 })
+    expect(size.top).toBe(300)
+    expect(following()).toBe('false')
   })
 
   it('does not read a scroll report from the same place as a move up', () => {

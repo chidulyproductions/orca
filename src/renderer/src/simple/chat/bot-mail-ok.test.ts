@@ -133,6 +133,18 @@ describe('receivedBotMail', () => {
   const ANSWER = '{"botAnswer":{"requestId":"msg_0"}}'
   const bot = (address: string, name: string | null): Sender => ({ address, name, bot: true })
 
+  it('leaves out requests from far back, which older messages loaded into the chat bring along', () => {
+    const asked = notice({ address: 'orca_session_id:a', name: 'Bot', bot: true }, [
+      { id: 'msg_1', payload: REQUEST }
+    ])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture; as `notice`.
+    const talk = { id: 't', role: 'user', blocks: [] } as unknown as NativeChatMessage
+    const after = (count: number): number =>
+      receivedBotMail([asked, ...Array.from({ length: count }, () => talk)]).size
+    expect(after(74)).toBe(1)
+    expect(after(75)).toBe(0)
+  })
+
   it('lists the requests bots on this computer sent, by id, with the sender’s name', () => {
     const got = receivedBotMail([
       notice(bot('orca_session_id:a', 'Chief of Staff'), [

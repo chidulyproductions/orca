@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   NativeChatBotKickoffContext,
+  NativeChatFindBar,
   botRefKey,
   openBotChat,
   type Bot,
@@ -25,8 +26,12 @@ import { useLastLooked } from './last-looked'
 import { chatMarks } from './time-marks'
 import { giveBack, setDraft, type Unsent } from './drafts'
 import { handoverMessage, takeHandover } from './finish-on-claude'
+import { useOlderMessages } from './older-messages'
+import { useFindBar, useFindRequest, type FindRequest } from './find-in-chat'
 import { offerRecap, pendingHandover } from './switch-recap'
 import { arrivedSince, arrivedWhileOpen } from './make-bot-mode'
+import { LimitCard } from './LimitCard'
+import { OlderNote } from './OlderNote'
 import { OkCardView } from './OkCardView'
 import { RoutineCard } from './RoutineCard'
 import { routineCardId, type RoutineCardData } from './routine-cards'
@@ -41,9 +46,19 @@ type Props = {
   onOpenCard: () => void
   /** Selects a bot by its ref key, such as one this chat just made. */
   onSelectBot: (key: string) => void
+  /** ⌘F, or a press on a found chat in the list. */
+  find: FindRequest | null
+  onFindAnswered: () => void
 }
 
-export function SimpleChat({ bot, color, onOpenCard, onSelectBot }: Props): React.JSX.Element {
+export function SimpleChat({
+  bot,
+  color,
+  onOpenCard,
+  onSelectBot,
+  find,
+  onFindAnswered
+}: Props): React.JSX.Element {
   const session = useBotSessionId(bot)
   const sessionId = session.id
   return (
@@ -66,6 +81,8 @@ export function SimpleChat({ bot, color, onOpenCard, onSelectBot }: Props): Reac
           color={color}
           sessionId={sessionId}
           onSelectBot={onSelectBot}
+          findRequest={find}
+          onFindAnswered={onFindAnswered}
         />
       ) : session.failed ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
@@ -91,12 +108,16 @@ function SimpleChatSession({
   bot,
   color,
   sessionId,
-  onSelectBot
+  onSelectBot,
+  findRequest,
+  onFindAnswered
 }: {
   bot: Bot
   color: string
   sessionId: string
   onSelectBot: (key: string) => void
+  findRequest: FindRequest | null
+  onFindAnswered: () => void
 }): React.JSX.Element {
   const botKey = botRefKey(bot)
   const leftAt = useLastLooked(botKey)
@@ -232,6 +253,26 @@ function SimpleChatSession({
     messages,
     newestOf({ items: chat.items, routines: routineCardsShown.map((card) => card.id) })
   )
+  const room = useRef<HTMLDivElement>(null)
+  const find = useFindBar({
+    rootRef: room,
+    boxRef: scrollBox,
+    composerRef: composer,
+    leaveEnd: stick.leave
+  })
+  const older = useOlderMessages(
+    scrollBox,
+    chat.older,
+    chat.messages[0]?.id ?? null,
+    chat.historyLoaded && (find.isOpen || findRequest !== null)
+  )
+  useFindRequest(find, {
+    boxRef: scrollBox,
+    request: findRequest,
+    onAnswered: onFindAnswered,
+    items: chat.items,
+    settled: chat.historyLoaded && !older.searchingBack
+  })
   // A card the bot is stopped on is announced for as long as the reader is away from the bottom.
   const stoppedOnYou = chat.cards.length > 0 || showLimit
   const submit = (text: string): boolean => {
@@ -245,138 +286,143 @@ function SimpleChatSession({
   }
   return (
     <NativeChatBotKickoffContext.Provider value={kickoff}>
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div
-          className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-6 py-5"
-          ref={scrollBox}
-          onScroll={stick.onScroll}
-          data-simple-chat-scroll
-        >
-          <div ref={messages} className="mx-auto flex max-w-[720px] flex-col gap-3">
-            {chat.items
-              // The limit card takes the place of the "got stuck" line.
-              .filter((item) => !(showLimit && item.kind === 'stuck'))
-              .map((item) => (
-                <Fragment key={'id' in item ? item.id : item.kind}>
-                  {'id' in item && (
-                    <ChatMark
-                      at={marks.times.get(item.id)}
-                      now={Math.max(openedAt, marks.newest)}
-                      isNew={marks.newFrom === item.id}
-                    />
-                  )}
-                  <ChatItem
-                    item={item}
-                    bot={bot}
-                    color={color}
-                    caughtUp={chat.caughtUp}
-                    maySend={maySend}
-                    sessionId={sessionId}
-                    arrived={
-                      item.kind === 'make-bot' &&
-                      arrivedWhileOpen({
-                        rowArrived: arrived.has(item.id),
-                        offeredAt: item.offer.offeredAt,
-                        openedAt,
-                        sentHere
-                      })
-                    }
-                    onSelectBot={onSelectBot}
-                  />
-                </Fragment>
-              ))}
-            <WaitingMessages
-              waiting={chat.waiting}
-              botName={bot.name}
-              color={color}
-              sendNow={maySend && chat.cards.length === 0 ? chat.sendNow : null}
-              sendingStops={chat.sendingStops}
-              remove={chat.remove}
-            />
-            {chat.limit && showLimit && (
-              <div className="rounded-2xl border bg-card p-4" data-simple-limit-card>
-                <div className="text-[15px] font-medium">
-                  {bot.name} used up today’s free {chat.limit.brainLabel.replace(' · free', '')}{' '}
-                  messages. Finish on Claude?
-                </div>
-                <div className="mt-1 text-xs text-muted-foreground">
-                  Claude starts a fresh chat with a short recap and your last message.
-                </div>
-                <div className="mt-3 flex gap-2">
-                  <button
-                    type="button"
-                    disabled={switching}
-                    onClick={finishOnClaude}
-                    className="rounded-full bg-primary px-4 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
-                  >
-                    Finish on Claude
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWaiting(true)}
-                    className="rounded-full border px-4 py-1.5 text-sm font-medium hover:bg-accent"
-                  >
-                    Wait till tomorrow
-                  </button>
-                </div>
-              </div>
-            )}
-            {chat.cards.map(({ card, prompt, always }) => (
-              <OkCardView
-                key={card.id}
-                card={card}
-                always={always}
-                botName={bot.name}
-                held={chat.holds(prompt)}
-                onAnswer={(optionId) => chat.answer(prompt, optionId)}
-                onAlways={() => chat.allowAlways(prompt)}
-              />
-            ))}
-            {routineCardsShown.map((card) => (
-              <RoutineCard
-                key={card.id}
-                card={card}
-                onGotIt={() => seen(card.id)}
-                onChange={() => change(card)}
-                onTurnOff={() => turnOff(card)}
-              />
-            ))}
-          </div>
-        </div>
-        {!stick.following && (stoppedOnYou || stick.arrived) && (
-          <button
-            type="button"
-            // Keeps the typing place in the message box.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={stick.follow}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border bg-card px-4 py-1.5 text-sm font-medium shadow-md hover:bg-accent"
-            data-simple-jump
+      <div
+        className="flex min-h-0 flex-1 flex-col outline-none"
+        ref={room}
+        // The message box is in here too: Esc closes the find bar before it can stop the bot. And a
+        // click on the talk keeps the keyboard here, or Esc would reach nothing.
+        tabIndex={-1}
+        onKeyDownCapture={find.onKeyDownCapture}
+        data-simple-find-room
+      >
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {find.isOpen && <NativeChatFindBar find={find} isVisible />}
+          <OlderNote
+            looking={older.searchingBack}
+            partly={find.isOpen && chat.historyLoaded && chat.older.hasOlder}
+          />
+          <div
+            className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-6 py-5"
+            ref={scrollBox}
+            onScroll={(event) => {
+              stick.onScroll(event)
+              older.onScroll()
+            }}
+            data-simple-chat-scroll
+            // Where Orca's find bar looks.
+            data-native-chat-scroll
           >
-            {stoppedOnYou ? 'Needs you ↓' : 'New messages ↓'}
-          </button>
+            <div
+              ref={messages}
+              className="mx-auto flex max-w-[720px] flex-col gap-3"
+              data-native-chat-transcript-column
+            >
+              {chat.items
+                // The limit card takes the place of the "got stuck" line.
+                .filter((item) => !(showLimit && item.kind === 'stuck'))
+                .map((item) => (
+                  <Fragment key={'id' in item ? item.id : item.kind}>
+                    {'id' in item && (
+                      <ChatMark
+                        at={marks.times.get(item.id)}
+                        now={Math.max(openedAt, marks.newest)}
+                        isNew={marks.newFrom === item.id}
+                      />
+                    )}
+                    <ChatItem
+                      item={item}
+                      bot={bot}
+                      color={color}
+                      caughtUp={chat.caughtUp}
+                      maySend={maySend}
+                      sessionId={sessionId}
+                      arrived={
+                        item.kind === 'make-bot' &&
+                        arrivedWhileOpen({
+                          rowArrived: arrived.has(item.id),
+                          offeredAt: item.offer.offeredAt,
+                          openedAt,
+                          sentHere
+                        })
+                      }
+                      onSelectBot={onSelectBot}
+                    />
+                  </Fragment>
+                ))}
+              <WaitingMessages
+                waiting={chat.waiting}
+                botName={bot.name}
+                color={color}
+                sendNow={maySend && chat.cards.length === 0 ? chat.sendNow : null}
+                sendingStops={chat.sendingStops}
+                remove={chat.remove}
+              />
+              {chat.limit && showLimit && (
+                <LimitCard
+                  botName={bot.name}
+                  brainLabel={chat.limit.brainLabel}
+                  switching={switching}
+                  onFinish={finishOnClaude}
+                  onWait={() => setWaiting(true)}
+                />
+              )}
+              {chat.cards.map(({ card, prompt, always }) => (
+                <OkCardView
+                  key={card.id}
+                  card={card}
+                  always={always}
+                  botName={bot.name}
+                  held={chat.holds(prompt)}
+                  onAnswer={(optionId) => chat.answer(prompt, optionId)}
+                  onAlways={() => chat.allowAlways(prompt)}
+                />
+              ))}
+              {routineCardsShown.map((card) => (
+                <RoutineCard
+                  key={card.id}
+                  card={card}
+                  onGotIt={() => seen(card.id)}
+                  onChange={() => change(card)}
+                  onTurnOff={() => turnOff(card)}
+                />
+              ))}
+            </div>
+          </div>
+          {!stick.following && (stoppedOnYou || stick.arrived) && (
+            <button
+              type="button"
+              // Keeps the typing place in the message box.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={stick.follow}
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border bg-card px-4 py-1.5 text-sm font-medium shadow-md hover:bg-accent"
+              data-simple-jump
+            >
+              {stoppedOnYou ? 'Needs you ↓' : 'New messages ↓'}
+            </button>
+          )}
+        </div>
+        {!offline && (
+          <AskRulesLine
+            state={asks.state}
+            retry={() => {
+              // A switch whose new chat never opened: this opens it.
+              if (chat.agent !== null && chat.agent !== bot.agent) {
+                openBotChat(bot).catch(reportSimpleError('open the new chat'))
+              }
+              asks.retry()
+            }}
+          />
         )}
-      </div>
-      {!offline && (
-        <AskRulesLine
-          state={asks.state}
-          retry={() => {
-            // A switch whose new chat never opened: this opens it.
-            if (chat.agent !== null && chat.agent !== bot.agent) {
-              openBotChat(bot).catch(reportSimpleError('open the new chat'))
-            }
-            asks.retry()
-          }}
+        <Composer
+          boxRef={composer}
+          draftKey={botKey}
+          botName={bot.name}
+          serverName={serverName}
+          offline={offline}
+          send={submit}
+          stop={offline ? null : chat.stop}
         />
-      )}
-      <Composer
-        boxRef={composer}
-        draftKey={botKey}
-        botName={bot.name}
-        serverName={serverName}
-        offline={offline}
-        send={submit}
-        stop={offline ? null : chat.stop}
-      />
+      </div>
     </NativeChatBotKickoffContext.Provider>
   )
 }
