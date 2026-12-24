@@ -29,7 +29,7 @@ import { useAttach } from './use-attach'
 import { useLastLooked, useToday } from './last-looked'
 import { chatMarks } from './time-marks'
 import { giveBack, setDraft, type Unsent } from './drafts'
-import { carriesOn, handoverMessage, takeHandover } from './finish-on-claude'
+import { bringsAlong, handoverMessage, takeHandover } from './finish-on-claude'
 import { useOlderMessages } from './older-messages'
 import { useFindBar, useFindRequest, type FindRequest } from './find-in-chat'
 import { offerRecap, pendingHandover } from './switch-recap'
@@ -365,7 +365,7 @@ function SimpleChatSession({
                 <LimitCard
                   botName={bot.name}
                   limit={chat.limit}
-                  carriesOn={carriesOn(chat)}
+                  brings={bringsAlong(chat)}
                   switching={switching}
                   onFinish={finishOnClaude}
                   onWait={() => setWaiting(true)}

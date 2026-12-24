@@ -67,8 +67,12 @@ const talkOf = ({ items, waiting = [] }: Moved): Talk[] => [
 
 const byChi = (input: Moved): boolean => input.lastTurnByChi || (input.waiting ?? []).length > 0
 
-/** Whether the handover ends in "carry on with" Chi's last message. */
-export const carriesOn = (input: Moved): boolean => unanswered(talkOf(input), byChi(input)) !== null
+/** What Claude gets when it takes over: a recap and Chi's last message to carry on with, a recap and
+ *  the word to ask him first, or nothing, when there was no talk. */
+export function bringsAlong(input: Moved): 'message' | 'recap' | 'nothing' {
+  const talk = talkOf(input)
+  return talk.length === 0 ? 'nothing' : unanswered(talk, byChi(input)) ? 'message' : 'recap'
+}
 
 /** What the new brain gets when a bot changes brains: a short recap, then what to do next. Sent
  *  when a free brain runs out (design §4, "offers to finish the task on Claude") and, with

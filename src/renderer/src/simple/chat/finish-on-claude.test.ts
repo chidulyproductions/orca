@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carriesOn, handoverMessage, readHandover, takeHandover } from './finish-on-claude'
+import { bringsAlong, handoverMessage, readHandover, takeHandover } from './finish-on-claude'
 
 const me = (id: string, text: string) => ({ kind: 'from-me' as const, id, text })
 const bot = (id: string, text: string) => ({ kind: 'from-bot' as const, id, text })
@@ -12,14 +12,16 @@ describe('handoverMessage', () => {
     expect(handoverMessage({ ...base, items: [{ kind: 'working' }] })).toBeNull()
   })
 
-  it('says beforehand whether Chi’s last message is carried on with', () => {
+  it('says beforehand what Claude will get', () => {
     const items = [me('1', 'List my May gigs')]
-    expect(carriesOn({ items, lastTurnByChi: true })).toBe(true)
-    expect(carriesOn({ items, lastTurnByChi: false })).toBe(false)
-    expect(carriesOn({ items: [...items, bot('2', 'Three.')], lastTurnByChi: true })).toBe(false)
-    expect(
-      carriesOn({ items: [], waiting: [{ id: 'q', text: 'And June?' }], lastTurnByChi: false })
-    ).toBe(true)
+    expect(bringsAlong({ items, lastTurnByChi: true })).toBe('message')
+    expect(bringsAlong({ items, lastTurnByChi: false })).toBe('recap')
+    expect(bringsAlong({ items: [...items, bot('2', 'Three.')], lastTurnByChi: true })).toBe(
+      'recap'
+    )
+    const waiting = [{ id: 'q', text: 'And June?' }]
+    expect(bringsAlong({ items: [], waiting, lastTurnByChi: false })).toBe('message')
+    expect(bringsAlong({ items: [{ kind: 'stuck' }], lastTurnByChi: true })).toBe('nothing')
   })
 
   it('recaps the talk before Chi’s last message, then repeats it', () => {

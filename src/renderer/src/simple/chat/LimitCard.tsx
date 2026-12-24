@@ -1,20 +1,25 @@
 import type { FreeStop } from './free-limit'
 import { shortBrainName } from './finish-on-claude'
 
+const START = {
+  message: 'Claude starts a fresh chat with a short recap and your last message.',
+  recap: 'Claude starts a fresh chat with a short recap, and asks you what’s still needed.',
+  nothing: 'Claude starts a fresh chat.'
+}
+
 /** A free brain is out of today's messages, or its model was taken away: carry on with Claude, or
  *  leave it. */
 export function LimitCard({
   botName,
   limit: { brainLabel, why },
-  carriesOn,
+  brings,
   switching,
   onFinish,
   onWait
 }: {
   botName: string
   limit: { brainLabel: string; why: FreeStop }
-  /** Claude goes on with Chi's last message; else it asks him first. */
-  carriesOn: boolean
+  brings: keyof typeof START
   switching: boolean
   onFinish: () => void
   onWait: () => void
@@ -28,9 +33,7 @@ export function LimitCard({
           : `${botName} used up today’s free ${brain} messages. Finish on Claude?`}
       </div>
       <div className="mt-1 text-xs text-muted-foreground">
-        {carriesOn
-          ? 'Claude starts a fresh chat with a short recap and your last message.'
-          : 'Claude starts a fresh chat with a short recap, and asks you what’s still needed.'}
+        {START[brings]}
         {why === 'gone' && ' Or pick another brain on the bot’s card.'}
       </div>
       <div className="mt-3 flex gap-2">

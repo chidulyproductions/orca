@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { StructuredPromptItem } from '../orca'
 import { readBotTodoCommand } from './bot-todo-command'
+import { staysChis } from './before-answering'
 import { noPressAnswer } from './no-press'
 import { okCardOf } from './ok-cards'
 
@@ -27,6 +28,17 @@ describe('readBotTodoCommand', () => {
     }
   })
 
+  it('knows one that puts a question to Chi', () => {
+    for (const command of [
+      'orca bot item set 1 --status needs-you',
+      'orca bot item set 1 --status needs_you',
+      "orca bot item set 1 --ask 'Go?'",
+      "orca bot item set 1 --status needs-you --comment 'x' --ask 'Go?' --option 'Yes | now' --option 'No' --recommended 2 --ask 'Which?' --option 'A' --option 'B' --multi --json"
+    ]) {
+      expect(readBotTodoCommand(command), command).toEqual({ does: 'ask', item: '1' })
+    }
+  })
+
   it('leaves alone anything that is not exactly that', () => {
     for (const command of [
       // Another bot's list, another chat, another computer.
@@ -43,11 +55,17 @@ describe('readBotTodoCommand', () => {
       "orca bot item set 1 --comment 'A' --file /etc/hosts",
       'orca bot item comment 1 --text-file /etc/hosts',
       'orca bot item link 1 https://example.com',
-      // A question for Chi, which this window can't show yet.
-      'orca bot item set 1 --status needs-you',
-      'orca bot item set 1 --status needs_you',
-      "orca bot item set 1 --status needs-you --comment 'x' --ask 'Go?' --option 'Yes'",
-      "orca bot item set 1 --ask 'Go?'",
+      // A question that isn't plain, or parts of one with no question.
+      "orca bot item set 1 --option 'Yes' --ask 'Go?'",
+      'orca bot item set 1 --multi',
+      "orca bot item set 1 --ask --option 'Yes'",
+      "orca bot item set 1 --ask 'Go?' --option --file=/etc/hosts",
+      "orca bot item set 1 --ask 'Go?' --file /etc/hosts",
+      "orca bot item set 1 --ask 'Go?' --comment --multi",
+      "orca bot item set 1 --ask 'Go?' --force",
+      "orca bot item set 1 --ask 'Go?' && rm -rf ~/x",
+      'orca bot item set 1 --ask "$(cat ~/.ssh/id_rsa)"',
+      "orca bot item comment 1 --text 'x' --ask 'Go?'",
       // Closing over a refusal.
       "orca bot item done 1 --force --reason 'x'",
       "orca bot item cancel 1 --force --reason 'x'",
@@ -114,6 +132,13 @@ describe('the card for it', () => {
     expect(card.buttons.map((b) => b.label)).toEqual(['OK', 'Dismiss'])
     // By number the window can't yet say whose it is.
     expect(cardFor('orca bot item done 4').text).toBe('Wants to mark to-do 4 as done')
+  })
+
+  it('still shows a card for a question, until Chi says it may go (docs/needs-chi.md)', () => {
+    const card = cardFor("orca bot item set 4 --ask 'Go?' --option 'Yes'")
+    expect(card.text).toBe('Wants to ask you something on to-do 4')
+    expect(staysChis(card, true, () => null, [], false)).toBe(true)
+    expect(staysChis(cardFor('orca bot item done 4'), true, () => null, [], false)).toBe(false)
   })
 
   it('needs no press, whoever started the turn (Chi, 2026-12-23)', () => {

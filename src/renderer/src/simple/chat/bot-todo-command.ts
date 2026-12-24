@@ -5,12 +5,16 @@ export type BotTodo =
   | { does: 'add'; title: string }
   | { does: 'list' }
   /** `item`: the to-do's number. Whose it is, the command doesn't say (see use-simple-chat.ts). */
-  | { does: 'change' | 'comment' | 'finish' | 'drop' | 'show'; item: string }
+  | { does: 'change' | 'comment' | 'finish' | 'drop' | 'show' | 'ask'; item: string }
+
+/** Off until Chi says yes (docs/needs-chi.md): a to-do that puts a question to him still shows a card
+ *  first, though the window shows the question itself now (TodoQuestions.tsx). */
+export const TODO_QUESTION_GOES = false
 
 // Left out on purpose, so a command using them still asks: --for / --chat / --bot / --everyone
 // (another bot's or chat's list), --environment / --pairing-code (another computer), every -file
-// twin and --file (reads a file into it), --link (ties outside work to it), --force (closes over
-// Orca's refusal), and --ask / needs-you: a question for Chi that this window has no place to show.
+// twin and --file (reads a file into it), --link (ties outside work to it), and --force (closes over
+// Orca's refusal).
 const ADD = new Set(['--title', '--description', '--done-means', '--status'])
 const LIST = { pairs: new Set(['--status', '--limit', '--cursor']), alone: ['--all', '--here'] }
 const BY_NUMBER: ReadonlyMap<
@@ -44,6 +48,35 @@ function without(words: readonly string[], alone: readonly string[]): string[] {
   return words.filter((word, i) => !alone.includes(word) || words.indexOf(word) !== i)
 }
 
+/** The words without a question for Chi (`--ask … --option … --recommended 2 --multi`, any number of
+ *  times); `asked` says there was one. Null when a part of it isn't plain or stands before any --ask. */
+function withoutQuestion(words: readonly string[]): { rest: string[]; asked: boolean } | null {
+  const rest: string[] = []
+  let asked = false
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i] ?? ''
+    if (word === '--multi' && asked) {
+      continue
+    }
+    if (!['--ask', '--option', '--recommended'].includes(word)) {
+      rest.push(word)
+      // A flag's own value is never read as a flag: it goes along, and flagPairs judges it.
+      if (word.startsWith('--') && i + 1 < words.length) {
+        i += 1
+        rest.push(words[i] ?? '')
+      }
+      continue
+    }
+    asked ||= word === '--ask'
+    i += 1
+    const value = words[i]
+    if (!asked || !value?.trim() || value.startsWith('--')) {
+      return null
+    }
+  }
+  return { rest, asked }
+}
+
 /** What the command does with a to-do list, when the whole command is one plain `orca bot item …`
  *  and nothing else. Null for everything else. */
 export function readBotTodoCommand(full: string): BotTodo | null {
@@ -64,12 +97,15 @@ export function readBotTodoCommand(full: string): BotTodo | null {
   if (known === undefined || item === undefined || !/^\d{1,9}$/.test(item)) {
     return null
   }
-  const pairs = flagPairs(flags, known.pairs)
-  if (pairs === null || (known.needs && !pairs.has(known.needs))) {
+  const question = verb === 'set' ? withoutQuestion(flags) : { rest: flags, asked: false }
+  const pairs = question && flagPairs(question.rest, known.pairs)
+  if (question === null || pairs === null || (known.needs && !pairs.has(known.needs))) {
     return null
   }
-  const asksChi = pairs.get('--status')?.trim().replace('_', '-') === 'needs-you'
-  return asksChi || (verb === 'set' && pairs.size === 0) ? null : { does: known.does, item }
+  if (question.asked || pairs.get('--status')?.trim().replace('_', '-') === 'needs-you') {
+    return { does: 'ask', item }
+  }
+  return verb === 'set' && pairs.size === 0 ? null : { does: known.does, item }
 }
 
 /** The card's own words for it, never the bot's label. */
@@ -85,6 +121,8 @@ export function todoText(todo: BotTodo): string {
       return `Wants to add a comment to to-do ${todo.item}`
     case 'finish':
       return `Wants to mark to-do ${todo.item} as done`
+    case 'ask':
+      return `Wants to ask you something on to-do ${todo.item}`
     case 'drop':
       return `Wants to drop to-do ${todo.item}`
     case 'show':

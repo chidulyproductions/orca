@@ -7,6 +7,7 @@ import {
   type StructuredPromptItem
 } from '../orca'
 import { asksForReminder, asksForRoutine } from './bot-routine-command'
+import { TODO_QUESTION_GOES } from './bot-todo-command'
 import { notesAreReal } from './notes-search-command'
 import { commandOf, type OkCard } from './ok-cards'
 import { ownFileIsReal, ownFolderIsReal, type ListedEntry } from './own-file-links'
@@ -47,7 +48,7 @@ export function staysChis(
   }
   if (card.todo) {
     // A helper's to-do commands are not the bot's own, like its writes.
-    return !own
+    return !own || (card.todo.does === 'ask' && !TODO_QUESTION_GOES)
   }
   if (card.ownFolders?.thenLists && !LIST_AFTER_FOLDER_GOES) {
     return true
