@@ -2,32 +2,24 @@ import { shellWords } from './orca-command'
 import { plainName } from './own-files'
 
 /** `folders`: their paths inside the bot's home. */
-export type OwnFolders = {
-  folders: string[]
-  /** It also lists what it made (`mkdir … && ls …`), as bots nearly always do (seen live,
-   *  2026-12-23). */
-  thenLists?: true
-}
-
-/** Off until Chi says yes (docs/needs-chi.md): what he agreed to is one plain command, so a folder
- *  made and then listed still asks. */
-export const LIST_AFTER_FOLDER_GOES = false
+export type OwnFolders = { folders: string[] }
 
 // A folder named like a note would stand where the note belongs (MEMORY.md, SOUL.md).
 const folderName = (name: string): boolean => plainName(name) && !/\.md$/i.test(name)
 
-/** Whether it is one plain `ls` of this folder, or of plain names in it. */
-function isPlainList(command: string, inside: (path: string) => string | null): boolean {
+/** The folders one plain `ls` names, or null when it is anything else. Flags come first: after a
+ *  name, a Mac's ls takes `-l` for a file by that name, which could be a link. */
+function listedFolders(command: string): string[] | null {
   const [program, ...rest] = shellWords(command) ?? []
-  return (
-    program === 'ls' && rest.every((word) => /^-[1adhlFR]+$/.test(word) || inside(word) !== null)
-  )
+  const first = rest.findIndex((word) => !/^-[1AadFhlRt]+$/.test(word))
+  const names = first === -1 ? [] : rest.slice(first)
+  return program === 'ls' && !names.some((word) => word.startsWith('-')) ? names : null
 }
 
 /** The new folders a command makes in the bot's own folder, when the whole command is one plain
- *  `mkdir` (with at most -p, and at most one plain `ls` after it) and every folder it names is
- *  there. Null for everything else. Paths are compared as written, so `..`, `.` and `//` all fail;
- *  links are own-file-links.ts's part.
+ *  `mkdir` (with at most -p) and every folder it names is there. One plain `ls` of them may follow,
+ *  as bots nearly always write it (Chi said yes, 2026-12-25). Null for everything else. Paths are
+ *  compared as written, so `..`, `.` and `//` all fail; links are own-file-links.ts's part.
  *  `blockedPath`: the full path Claude says it asks about. A bare name starts from wherever the
  *  shell is, which only this shows, so without it nothing is assumed. */
 export function readOwnFolderCommand(
@@ -47,7 +39,7 @@ export function readOwnFolderCommand(
   }
   // Split before reading: an && inside quotes leaves both halves with an open quote, so neither reads.
   const [make = '', list, ...more] = command.split(' && ')
-  if (more.length > 0 || (list !== undefined && !isPlainList(list, inside))) {
+  if (more.length > 0) {
     return null
   }
   const [program, ...rest] = shellWords(make) ?? []
@@ -63,7 +55,27 @@ export function readOwnFolderCommand(
   // be the other one, and the shell somewhere else.
   const fitting = folders.filter((folder) => blockedPath?.endsWith(`/${folder}`))
   const placed = fitting.length === 1 && blockedPath === `${root}/${fitting[0]}`
-  return placed && (full === 0 || full === named.length)
-    ? { folders, ...(list === undefined ? {} : { thenLists: true as const }) }
-    : null
+  if (!placed || (full > 0 && full < named.length)) {
+    return null
+  }
+  if (list === undefined) {
+    return { folders }
+  }
+  // It may show the home, what it made, or a folder on the way there: own-file-links.ts looks at
+  // those. Any other name could be a link, and ls shows what is behind one.
+  const shows = (path: string): boolean => {
+    if (path.replace(/\/$/, '') === root) {
+      return true
+    }
+    const shown = inside(path)
+    return (
+      shown !== null &&
+      (path.startsWith('/') || full === 0) &&
+      folders.some((folder) => `${folder}/`.startsWith(`${shown}/`))
+    )
+  }
+  const listed = listedFolders(list)
+  // Without a name it lists wherever the shell is, which only a bare mkdir has shown.
+  const placedList = listed !== null && (listed.length > 0 || full === 0)
+  return placedList && listed.every(shows) ? { folders } : null
 }

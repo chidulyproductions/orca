@@ -32,13 +32,46 @@ describe('readOwnFolderCommand', () => {
     expect(read('mkdir -p gigs invoices photos', `${HOME}/gigs`)?.folders).toHaveLength(3)
   })
 
-  it('marks a folder that is listed right after', () => {
-    for (const after of ['ls', 'ls -1', 'ls -d gigs photos', `ls -la ${HOME}/gigs`]) {
+  it('reads a folder that is listed right after', () => {
+    for (const after of [
+      'ls',
+      'ls -1',
+      'ls -lAt',
+      'ls -d gigs photos',
+      `ls -la ${HOME}/gigs`,
+      `ls ${HOME}`,
+      `ls -R ${HOME}/`
+    ]) {
       expect(read(`mkdir -p gigs photos && ${after}`, `${HOME}/gigs`), after).toEqual({
-        folders: ['gigs', 'photos'],
-        thenLists: true
+        folders: ['gigs', 'photos']
       })
     }
+    // The folder it stands in, too.
+    expect(read('mkdir -p sets/2026 && ls sets', `${HOME}/sets/2026`)?.folders).toEqual([
+      'sets/2026'
+    ])
+    expect(read(`mkdir -p ${HOME}/sets && ls -la ${HOME}/sets`)?.folders).toEqual(['sets'])
+  })
+
+  it('lists only what it made, or the folder around it', () => {
+    // Anything else could be a link, and ls would show what is behind it.
+    expect(read('mkdir sets && ls photos')).toBeNull()
+    expect(read('mkdir sets && ls sets photos')).toBeNull()
+    expect(read('mkdir sets && ls sets/old')).toBeNull()
+    expect(read('mkdir sets && ls set')).toBeNull()
+    expect(read(`mkdir sets && ls ${HOME}/photos`)).toBeNull()
+    expect(read(`mkdir sets && ls ${HOME}-2`)).toBeNull()
+    // Full names don't say where the shell is, so a bare list could be of any folder.
+    expect(read(`mkdir ${HOME}/sets && ls`)).toBeNull()
+    expect(read(`mkdir ${HOME}/sets && ls -la`)).toBeNull()
+    expect(read(`mkdir ${HOME}/sets && ls sets`)).toBeNull()
+    // After a name, a Mac's ls takes a flag for a file by that name, which could be a link.
+    expect(read('mkdir sets && ls sets -l')).toBeNull()
+    expect(read('mkdir sets && ls -a sets -1')).toBeNull()
+    expect(read(`mkdir ${HOME}/sets && ls ${HOME}/sets -1`)).toBeNull()
+    // Flags that follow links.
+    expect(read('mkdir sets && ls -L')).toBeNull()
+    expect(read('mkdir sets && ls -RH sets')).toBeNull()
   })
 
   it('leaves alone anything outside, protected, chained or unclear', () => {
@@ -114,15 +147,16 @@ describe('readOwnFolderCommand', () => {
 })
 
 describe('what stays Chi’s', () => {
-  it('is a folder made and then listed, until Chi says otherwise', () => {
-    const stays = (command: string): boolean => {
+  it('is not a folder made, nor one made and then listed (Chi, 2026-12-25)', () => {
+    for (const command of ['mkdir sets', 'mkdir sets && ls']) {
       const ownFolders = read(command) ?? undefined
       expect(ownFolders).toBeDefined()
       const card = { id: 'p1', text: 'x', detail: null, buttons: [], ownFolders }
-      return staysChis(card, true, () => null, [], false)
+      expect(
+        staysChis(card, true, () => null, [], false),
+        command
+      ).toBe(false)
     }
-    expect(stays('mkdir sets')).toBe(false)
-    expect(stays('mkdir sets && ls')).toBe(true)
   })
 })
 
@@ -138,6 +172,12 @@ describe('ownFolderIsReal', () => {
     expect(await ownFolderIsReal('sets', home({ '': [dir('memory')] }))).toBe(true)
     expect(await ownFolderIsReal('sets/2026', home({ '': [dir('sets')], sets: [] }))).toBe(true)
     expect(await ownFolderIsReal('sets', home({ '': [dir('sets')] }))).toBe(true)
+  })
+
+  it('stops at a link that a list after it would show', async () => {
+    const [folder = ''] = read('mkdir -p sets/a && ls sets', `${HOME}/sets/a`)?.folders ?? []
+    expect(folder).toBe('sets/a')
+    expect(await ownFolderIsReal(folder, home({ '': [link('sets')], sets: [] }))).toBe(false)
   })
 
   it('stops at a link or a file on the way', async () => {
@@ -183,6 +223,8 @@ describe('the card for it', () => {
 
   it('goes without a press for the bot itself, and never for a reason of Claude’s', () => {
     expect(answer('mkdir -p sets')).toBe('yes')
+    expect(answer('mkdir -p sets && ls -la')).toBe('yes')
+    expect(answer('mkdir -p sets && ls photos')).toBeNull()
     expect(answer('mkdir -p sets', null)).toBeNull()
     expect(answer('mkdir -p /tmp/x')).toBeNull()
     expect(answer('mkdir -p sets', HOME, { blockedPath: '/x' })).toBeNull()

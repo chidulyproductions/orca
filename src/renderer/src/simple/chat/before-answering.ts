@@ -11,7 +11,6 @@ import { TODO_QUESTION_GOES } from './bot-todo-command'
 import { notesAreReal } from './notes-search-command'
 import { commandOf, type OkCard } from './ok-cards'
 import { ownFileIsReal, ownFolderIsReal, type ListedEntry } from './own-file-links'
-import { LIST_AFTER_FOLDER_GOES } from './own-folder-command'
 
 /** What a card that goes without a press may use up only once; null for the rest. */
 export function onceFor(card: OkCard, prompt: StructuredPromptItem): string | null {
@@ -49,9 +48,6 @@ export function staysChis(
   if (card.todo) {
     // A helper's to-do commands are not the bot's own, like its writes.
     return !own || (card.todo.does === 'ask' && !TODO_QUESTION_GOES)
-  }
-  if (card.ownFolders?.thenLists && !LIST_AFTER_FOLDER_GOES) {
-    return true
   }
   if (card.search) {
     return shellMayHaveMoved(journal)
